@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { cache } from "react";
+import { siteOrigin, storefrontImage } from "@/lib/site";
 import { ProductGallery } from "@/components/product-gallery";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MessageCircle, Truck } from "lucide-react";
@@ -7,18 +9,16 @@ import { CartDrawer } from "@/components/cart-drawer";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { ProductCard } from "@/components/product-card";
-import { products } from "@/data/products";
+import { CatalogUnavailable } from "@/components/catalog-unavailable";
 import { getSupabaseProducts } from "@/lib/supabase-products";
 
 export const dynamic = "force-dynamic";
 
-export function generateStaticParams() {
-  return products.map((product) => ({ slug: product.slug }));
-}
+type ProductProps = { params: Promise<{ slug: string }> };
 
-export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const catalog = await getSupabaseProducts(products);
+const loadProduct = cache(async (slug: string) => {
+  const catalog = await getSupabaseProducts();
+  if (catalog === null) return null;
   const product = catalog.find((item) => item.slug === slug);
 
   if (!product) {
@@ -26,6 +26,27 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   }
 
   const related = catalog.filter((item) => item.id !== product.id).slice(0, 3);
+  return { product, related };
+});
+
+export async function generateMetadata({ params }: ProductProps) {
+  const result = await loadProduct((await params).slug);
+  if (!result) return { robots: { index: false } };
+  const { product } = result;
+  const title = `${product.name} | Bulonera Agroindustrial`;
+  const description = [product.brand, product.sku && `Código ${product.sku}`, "Consultá precio y disponibilidad en Maipú, Mendoza."].filter(Boolean).join(" · ");
+  const photo = product.images?.[0] || product.image;
+  const image = photo && !photo.endsWith(".svg") ? photo : storefrontImage;
+  return {
+    title, description,
+    openGraph: { title, description, locale: "es_AR", images: siteOrigin || image.startsWith("https://") ? [image] : [] },
+  };
+}
+
+export default async function ProductPage({ params }: ProductProps) {
+  const result = await loadProduct((await params).slug);
+  if (!result) return <><Header /><CartDrawer /><main className="section container"><CatalogUnavailable /></main><Footer /></>;
+  const { product, related } = result;
 
   return (
     <>

@@ -861,7 +861,6 @@ p {
 }
 
 @media (max-width: 580px) {
-  .shop-grid { grid-template-columns: 1fr; }
   .shop-toolbar { align-items: flex-start; flex-direction: column; }
 }
 
@@ -1055,6 +1054,32 @@ p {
 }
 
 /* Responsive layout */
+@media (min-width: 901px) and (max-width: 976px) {
+  .header-main {
+    grid-template-columns: 260px minmax(0, 1fr) 260px;
+  }
+
+  .logo, .search input {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .resistance-grid {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 900px) and (max-height: 720px) {
+  .cart-drawer {
+    overflow-y: auto;
+  }
+
+  .cart-items {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 @media (max-width: 900px) {
   .container {
     width: min(100% - 28px, 720px);
@@ -1101,6 +1126,25 @@ p {
     grid-template-columns: 1fr;
   }
 
+  .mobile-menu {
+    overflow-y: auto;
+  }
+
+  .product-layout,
+  .product-page .table,
+  .search-page,
+  .cart-item {
+    overflow-wrap: anywhere;
+  }
+
+  .purchase-quantity {
+    flex-wrap: wrap;
+  }
+
+  .purchase-quantity .product-qty {
+    flex-shrink: 0;
+  }
+
   .product-page {
     padding-top: 26px;
   }
@@ -1121,6 +1165,13 @@ p {
     display: block;
     overflow-x: auto;
     white-space: nowrap;
+  }
+
+  #empresas .table,
+  .advice-page .table,
+  .product-page .table {
+    display: table;
+    white-space: normal;
   }
 
   .footer .grid-3 {
@@ -1178,9 +1229,36 @@ p {
   .grid-3,
   .grid-4,
   .grid-5,
-  .shop-grid,
   .footer .grid-3 {
     grid-template-columns: 1fr;
+  }
+
+  .shop-grid {
+    gap: 10px;
+  }
+
+  .shop-grid .product-image {
+    padding: 10px;
+  }
+
+  .shop-grid .product-body {
+    padding: 10px;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .shop-grid .price {
+    font-size: clamp(16px, 4.8vw, 22px);
+  }
+
+  .shop-grid .offer-price {
+    font-size: clamp(17px, 5vw, 27px);
+  }
+
+  .shop-grid .button {
+    padding-inline: 6px;
+    gap: 5px;
+    font-size: 14px;
   }
 
   .brand-grid {
@@ -1207,6 +1285,13 @@ p {
 
   .card {
     padding: 19px;
+  }
+
+  #empresas .table td,
+  .advice-page .table :is(th, td),
+  .product-page .table :is(th, td) {
+    padding: 10px 6px;
+    font-size: 14px;
   }
 
   .service-strip .grid {
@@ -1263,6 +1348,17 @@ p {
 
   .footer-bottom > div + div {
     margin-top: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  #roscas .card {
+    padding-inline: 8px;
+  }
+
+  #roscas .table :is(th, td) {
+    padding-inline: 3px;
+    font-size: 13px;
   }
 }
 
@@ -1519,6 +1615,10 @@ p {
 .product-thumbnails button { padding: 4px; aspect-ratio: 1; overflow: hidden; border: 2px solid transparent; border-radius: 5px; background: white; cursor: pointer; }
 .product-thumbnails button.active { border-color: var(--accent); }
 .product-thumbnails img { width: 100%; height: 100%; object-fit: contain; }
+
+@media (max-width: 424px) {
+  .product-thumbnails { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 
 @media (max-width: 800px) {
   .rubros-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

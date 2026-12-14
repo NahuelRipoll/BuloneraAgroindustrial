@@ -7,9 +7,10 @@ import { ProductCard } from "@/components/product-card";
 import type { Product } from "@/data/products";
 import { draftToProduct, readLocalDrafts } from "@/lib/local-products";
 import { hasSupabaseConfig } from "@/lib/supabase";
+import { availablePrice, comparePrices } from "@/lib/storefront-pricing";
 
 function normalize(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 const rubroGroups: Record<string, string[]> = {
@@ -42,10 +43,17 @@ export function ShopCatalog({ products, initialBrand = "Todas", initialRubro = "
   const catalog = useMemo(() => [...products, ...localProducts], [localProducts, products]);
   const rubros = ["Todos", ...Object.keys(rubroGroups)];
   const categories = ["Todas", ...new Set(catalog.map((product) => product.category))];
-  const catalogBrands = [...new Set(catalog.map((product) => product.brand))];
-  const matchedCatalogBrand = catalogBrands.find((value) => normalize(value) === normalize(brand));
-  const activeBrand = brand === "Todas" ? "Todas" : matchedCatalogBrand ?? brand;
-  const brands = ["Todas", ...new Set([...(initialBrand !== "Todas" ? [activeBrand] : []), ...catalogBrands])];
+  const catalogBrands = useMemo(() => {
+    const unique = new Map<string, string>();
+    for (const product of catalog) {
+      const key = normalize(product.brand);
+      if (key && !unique.has(key)) unique.set(key, product.brand.trim());
+    }
+    return unique;
+  }, [catalog]);
+  const activeBrand = brand === "Todas" ? brand : catalogBrands.get(normalize(brand)) ?? brand;
+  const brands = ["Todas", ...catalogBrands.values()];
+  if (activeBrand !== "Todas" && !catalogBrands.has(normalize(activeBrand))) brands.push(activeBrand);
 
   const filtered = useMemo(() => {
     const term = normalize(query.trim());
@@ -53,14 +61,16 @@ export function ShopCatalog({ products, initialBrand = "Todas", initialRubro = "
     const result = catalog.filter((product) => {
       const variants = product.variants?.flatMap((variant) => [variant.sku, ...Object.values(variant.options)]) ?? [];
       const searchable = normalize([product.name, product.sku, product.brand, product.category, ...Object.values(product.specs), ...variants].join(" "));
-      const hasStock = product.variants ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0;
       const groupTerms = rubroGroups[rubro];
       const matchesRubro = rubro === "Todos" || (groupTerms && groupTerms.some((word) => searchable.includes(normalize(word))));
       const matchesCategory = category === "Todas" || product.category === category;
       return (!terms.length || terms.every((word) => searchable.includes(word))) && matchesRubro && matchesCategory
-        && (activeBrand === "Todas" || normalize(product.brand) === normalize(activeBrand)) && (!stockOnly || hasStock);
+        && (activeBrand === "Todas" || normalize(product.brand) === normalize(activeBrand)) && (!stockOnly || availablePrice(product));
     });
-    return [...result].sort((a, b) => sort === "price-asc" ? a.price - b.price : sort === "price-desc" ? b.price - a.price : sort === "name" ? a.name.localeCompare(b.name) : 0);
+    if (sort === "price-asc" || sort === "price-desc") {
+      return result.sort((a, b) => comparePrices(a, b, sort === "price-desc"));
+    }
+    return sort === "name" ? result.sort((a, b) => a.name.localeCompare(b.name)) : result;
   }, [activeBrand, catalog, category, query, rubro, sort, stockOnly]);
 
   const reset = () => { setQuery(""); setRubro("Todos"); setCategory("Todas"); setBrand("Todas"); setStockOnly(false); setSort("featured"); };

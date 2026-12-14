@@ -29,12 +29,12 @@ export function Footer() {
           <h3 style={{ marginBottom: 16, color: "var(--brand)" }}>Medios de pago y envío</h3>
           <p>Aceptamos Mercado Pago, tarjetas y transferencia con descuento especial.</p>
           <div className="footer-payment-tags">
-            <span className="payment-logo visa-logo" aria-label="Visa"><img src="/imagenes/visa.png" alt="Visa" /></span>
-            <span className="payment-logo mastercard-logo" aria-label="Mastercard"><img src="/imagenes/mastercard.png" alt="Mastercard" /></span>
-            <span className="payment-logo mercadopago-logo" aria-label="Mercado Pago"><img src="/imagenes/mercado-pago.png" alt="Mercado Pago" /></span>
-            <span className="payment-logo transfer-logo"><img src="/imagenes/transferencia-bancaria.png" alt="Transferencia bancaria" /><b>Transferencia</b></span>
-            <span className="payment-logo andreani-logo"><img src="/imagenes/andreani.png" alt="Andreani" /></span>
-            <span className="payment-logo correo-argentino-logo"><img src="/imagenes/correo-argentino.png" alt="Correo Argentino" /></span>
+            <span className="payment-logo visa-logo" aria-label="Visa"><img loading="lazy" decoding="async" src="/imagenes/visa.png" alt="Visa" /></span>
+            <span className="payment-logo mastercard-logo" aria-label="Mastercard"><img loading="lazy" decoding="async" src="/imagenes/mastercard.png" alt="Mastercard" /></span>
+            <span className="payment-logo mercadopago-logo" aria-label="Mercado Pago"><img loading="lazy" decoding="async" src="/imagenes/mercado-pago.png" alt="Mercado Pago" /></span>
+            <span className="payment-logo transfer-logo"><img loading="lazy" decoding="async" src="/imagenes/transferencia-bancaria.png" alt="Transferencia bancaria" /><b>Transferencia</b></span>
+            <span className="payment-logo andreani-logo"><img loading="lazy" decoding="async" src="/imagenes/andreani.png" alt="Andreani" /></span>
+            <span className="payment-logo correo-argentino-logo"><img loading="lazy" decoding="async" src="/imagenes/correo-argentino.png" alt="Correo Argentino" /></span>
           </div>
         </div>
       </div>

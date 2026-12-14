@@ -5,6 +5,7 @@ import { Check, Minus, Plus, ShoppingCart } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
 import type { Product, ProductVariant } from "@/data/products";
 import { formatCurrency } from "@/lib/format";
+import { availablePrice } from "@/lib/storefront-pricing";
 
 function measureValue(value: string, plainAsInches = false) {
   const clean = value.toUpperCase().replace(/^M/, "").replace(/MM|[`”"]/g, "").trim();
@@ -26,6 +27,7 @@ export function ProductPurchase({ product }: { product: Product }) {
   const optionNames = useMemo(() => product.variants ? [...new Set(product.variants.flatMap((variant) => Object.keys(variant.options)))].sort((left, right) => ["Diámetro", "Paso", "Largo"].indexOf(left) - ["Diámetro", "Paso", "Largo"].indexOf(right)) : [], [product.variants]);
   const variant = product.variants?.find((item) => optionNames.every((name) => item.options[name] === selected[name]));
   const availableStock = variant?.stock ?? (product.variants ? 0 : product.stock);
+  const display = variant ?? availablePrice(product);
 
   useEffect(() => setQuantity(1), [variant?.id]);
 
@@ -64,9 +66,11 @@ export function ProductPurchase({ product }: { product: Product }) {
     {product.variants ? <p className="variant-help">Las opciones están ordenadas de menor a mayor. Cada selección habilita únicamente las medidas compatibles del paso siguiente.</p> : null}
     <div className="variant-price">
       <small>{variant ? `SKU ${variant.sku}` : product.variants ? `Elegí ${optionNames.map((name) => name.toLowerCase()).join(" y ")} para ver precio y stock` : `SKU ${product.sku}`}</small>
-      {(variant?.listPrice ?? (!product.variants ? product.listPrice : undefined)) ? <div className="offer-base-price">Precio base: {formatCurrency(variant?.listPrice ?? product.listPrice!)}</div> : null}
-      <div className={`price${product.offerPrice ? " offer-price" : ""}`}>{formatCurrency(variant?.price ?? product.price)}</div>
-      <div className="transfer">{formatCurrency(variant?.transferPrice ?? product.transferPrice)} con transferencia</div>
+      {display ? <>
+        {display.listPrice ? <div className="offer-base-price">Precio base: {formatCurrency(display.listPrice)}</div> : null}
+        <div className={`price${product.offerPrice ? " offer-price" : ""}`}>{product.variants && !variant ? "Desde " : ""}{formatCurrency(display.price)}</div>
+        <div className="transfer">{formatCurrency(display.transferPrice)} con transferencia</div>
+      </> : <p className="stock-empty">Sin stock por el momento</p>}
       {variant ? variant.stock > 0 ? <p className="stock-ok">Disponible: {variant.stock} unidades</p> : <p className="stock-empty">Sin stock por el momento</p> : null}
     </div>
     {(!product.variants || variant) && availableStock > 0 ? <div className="purchase-quantity">
@@ -80,7 +84,7 @@ export function ProductPurchase({ product }: { product: Product }) {
     </div> : null}
     {!product.variants && product.stock > 0 ? <p className="stock-ok">Disponible: {product.stock} unidades</p> : null}
     <button className="button purchase-button" disabled={Boolean(product.variants && (!variant || variant.stock <= 0)) || (!product.variants && product.stock <= 0)} onClick={() => addItem(cartProduct(variant), quantity)}>
-      <ShoppingCart size={18} /> {product.variants && !variant ? "Elegí una medida" : availableStock <= 0 ? "Sin stock" : `Agregar ${quantity} al carrito`}
+      <ShoppingCart size={18} /> {!display || display.stock <= 0 ? "Sin stock" : product.variants && !variant ? "Elegí una medida" : `Agregar ${quantity} al carrito`}
     </button>
   </>;
 }

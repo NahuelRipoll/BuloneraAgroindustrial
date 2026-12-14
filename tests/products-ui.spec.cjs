@@ -1,6 +1,53 @@
 const { test, expect } = require('@playwright/test');
 const { readFileSync, existsSync } = require('node:fs');
 
+test('sitio móvil: tablas, búsqueda, menú y contacto caben en pantalla', async ({ page }) => {
+  for (const path of ['/asesoramiento', '/buscar?q=' + 'ABC123'.repeat(8), '/']) {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 360, 390, 430, 600, 768, 901, 1024]) {
+      await page.setViewportSize({ width, height: 740 });
+      const overflow = await page.evaluate(() => {
+        const elements = [document.documentElement, ...document.querySelectorAll('main table, #contacto form')];
+        return elements.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.tagName);
+      });
+      expect.soft(overflow, path + ' a ' + width + 'px').toEqual([]);
+    }
+  }
+
+  await page.setViewportSize({ width: 640, height: 320 });
+  await page.getByRole('button', { name: 'Abrir menú' }).click();
+  const menu = page.locator('.mobile-menu');
+  const contact = menu.getByRole('link', { name: 'Contacto' });
+  await contact.scrollIntoViewIfNeeded();
+  await expect(contact).toBeInViewport({ ratio: 1 });
+  await menu.getByRole('button', { name: 'Cerrar menú' }).click();
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/contacto', route => route.fulfill({ json: { ok: true } }));
+  const form = page.locator('#contacto form');
+  await form.locator('[name=name]').fill('Prueba');
+  await form.locator('[name=email]').fill('prueba@example.com');
+  await form.locator('[name=phone]').fill('1234567890');
+  await form.locator('[name=message]').fill('Consulta de prueba');
+  await form.getByRole('button', { name: 'Enviar consulta' }).click();
+  await expect(form.locator('.contact-status.success')).toBeVisible();
+});
+
+test('sitio móvil: se puede recorrer el carrito en horizontal', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 320 });
+  await page.addInitScript(() => {
+    const product = { id: 'demo', name: 'Producto de prueba', image: '/imagenes/producto-sin-foto.svg', price: 100, transferPrice: 90, stock: 5 };
+    localStorage.setItem('bulonera-cart', JSON.stringify([{ product, quantity: 1 }]));
+  });
+  await page.goto('/asesoramiento');
+  await page.locator('.cart-button').click();
+  await expect(page.locator('.cart-item')).toBeInViewport({ ratio: 1 });
+  const consult = page.getByRole('link', { name: 'Consultar pedido por WhatsApp' });
+  await consult.scrollIntoViewIfNeeded();
+  await expect(consult).toBeInViewport({ ratio: 1 });
+});
+
 const local = existsSync('.env.local') ? readFileSync('.env.local', 'utf8') : '';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || local.match(/^NEXT_PUBLIC_SUPABASE_URL\s*=\s*["']?([^\r\n"']+)/m)?.[1];
 if (!supabaseUrl) throw new Error('Se requiere NEXT_PUBLIC_SUPABASE_URL para interceptar Supabase sin usar datos reales.');

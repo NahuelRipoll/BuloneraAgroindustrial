@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Product } from "@/data/products";
+import { toCents } from "@/lib/format";
 
 type CartLine = {
   product: Product;
@@ -25,6 +26,8 @@ type CartContextValue = {
 const CartContext = createContext<CartContextValue | null>(null);
 
 const storageKey = "bulonera-cart";
+// Los carritos anteriores pueden contener artículos del antiguo catálogo de ejemplo.
+const sampleProduct = /^(?:bocallaves-108|bulon-hex-88|taladro-12v|disco-corte-115)(?:-g5-\d+-\d+)?$/;
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartLine[]>([]);
@@ -36,7 +39,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const parsed = JSON.parse(raw) as CartLine[];
-      setItems(parsed.filter((line) => line.product?.id && line.quantity > 0));
+      setItems(parsed.filter((line) => line.product?.id && !sampleProduct.test(line.product.id) && line.quantity > 0));
     } catch {
       window.localStorage.removeItem(storageKey);
     }
@@ -47,15 +50,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [items]);
 
   const totals = useMemo(() => {
-    return items.reduce(
+    const cents = items.reduce(
       (acc, line) => {
-        acc.subtotal += line.product.price * line.quantity;
-        acc.transferTotal += line.product.transferPrice * line.quantity;
+        acc.subtotal += toCents(line.product.price) * line.quantity;
+        acc.transferTotal += toCents(line.product.transferPrice) * line.quantity;
         acc.itemCount += line.quantity;
         return acc;
       },
       { subtotal: 0, transferTotal: 0, itemCount: 0 },
     );
+    return { subtotal: cents.subtotal / 100, transferTotal: cents.transferTotal / 100, itemCount: cents.itemCount };
   }, [items]);
 
   function addItem(product: Product, quantity = 1) {

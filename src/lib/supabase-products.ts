@@ -26,24 +26,17 @@ function mapProductRows(rows: ProductRow[], supabase: ReturnType<typeof createSu
 
 const productSelect = "id,slug,name,sku,brand,category,price,list_price,transfer_price,stock,badge,featured,offer_price,specs,product_images(storage_path,external_url,position),product_variants(id,sku,options,price,transfer_price,stock)";
 
-export async function getSupabaseProducts(fallback: Product[]): Promise<Product[]> {
-  if (!hasSupabaseConfig()) return fallback;
-  const supabase = createSupabaseBrowserClient();
-  const { data, error } = await supabase.from("products").select(productSelect).eq("published", true).order("name");
-  if (error || !data) {
-    console.error("No se pudo cargar el catálogo de Supabase:", error?.message);
-    return fallback;
+// null indica una falla. Una lista vacía es una respuesta válida del catálogo.
+export async function getSupabaseProducts(featuredOnly = false): Promise<Product[] | null> {
+  if (!hasSupabaseConfig()) return process.env.NODE_ENV === "development" ? [] : null;
+  try {
+    const supabase = createSupabaseBrowserClient();
+    const query = supabase.from("products").select(productSelect).eq("published", true).order("name");
+    const { data, error } = await (featuredOnly ? query.eq("featured", true).limit(4) : query);
+    if (error || !data) throw error ?? new Error("Respuesta sin datos");
+    return mapProductRows(data as unknown as ProductRow[], supabase);
+  } catch (error) {
+    console.error("No se pudo cargar el catálogo de Supabase:", error);
+    return null;
   }
-  return mapProductRows(data as unknown as ProductRow[], supabase);
-}
-
-export async function getFeaturedProducts(fallback: Product[]): Promise<Product[]> {
-  if (!hasSupabaseConfig()) return fallback.slice(0, 4);
-  const supabase = createSupabaseBrowserClient();
-  const { data, error } = await supabase.from("products").select(productSelect).eq("published", true).eq("featured", true).order("name").limit(4);
-  if (error || !data) {
-    console.error("No se pudieron cargar las ofertas de Supabase:", error?.message);
-    return fallback.slice(0, 4);
-  }
-  return mapProductRows(data as unknown as ProductRow[], supabase);
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { siteOrigin, storefrontImage } from "@/lib/site";
 import { StorefrontCarousel } from "@/components/storefront-carousel";
 import {
   CheckCircle2,
@@ -19,8 +20,8 @@ import { ContactForm } from "@/components/contact-form";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { ProductCard } from "@/components/product-card";
-import { products } from "@/data/products";
-import { getFeaturedProducts } from "@/lib/supabase-products";
+import { CatalogUnavailable } from "@/components/catalog-unavailable";
+import { getSupabaseProducts } from "@/lib/supabase-products";
 
 function BoltIcon({ size = 34 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
@@ -32,8 +33,16 @@ function BoltIcon({ size = 34 }: { size?: number }) {
 
 export const dynamic = "force-dynamic";
 
+const title = "Bulonera Agroindustrial | Bulonería y herramientas en Maipú, Mendoza";
+const description = "Explorá el catálogo de bulonería, herramientas e insumos para el campo, el taller y la industria. Consultá precios y disponibilidad en Rodeo del Medio.";
+
+export const metadata = {
+  title, description,
+  openGraph: { title, description, locale: "es_AR", images: siteOrigin ? [storefrontImage] : [] },
+};
+
 export default async function Home() {
-  const featuredProducts = await getFeaturedProducts(products);
+  const featuredProducts = await getSupabaseProducts(true);
   return (
     <>
       <Header />
@@ -87,11 +96,11 @@ export default async function Home() {
               </div>
               <Link className="link" href="/tienda">Ver catálogo completo</Link>
             </div>
-            <div className="grid grid-4">
+            {featuredProducts === null ? <CatalogUnavailable /> : <div className="grid grid-4">
               {featuredProducts.map((product) => (
                 <ProductCard product={product} key={product.id} />
               ))}
-            </div>
+            </div>}
           </div>
         </section>
 
@@ -184,7 +193,7 @@ export default async function Home() {
                 ["Workpro", "/imagenes/marcas/workpro.png"],
               ].map(([brand, logo]) => (
                 <Link href={`/tienda?marca=${encodeURIComponent(brand)}`} className={`brand-cell brand-${brand.toLowerCase()}`} key={brand} aria-label={`Ver productos ${brand}`}>
-                  <img src={logo} alt={`Logo ${brand}`} />
+                  <img src={logo} alt={`Logo ${brand}`} loading="lazy" decoding="async" />
                 </Link>
               ))}
             </div>

@@ -40,7 +40,7 @@ export function StorefrontCarousel() {
     <div className="stats">
       <div className="stat"><strong>3+</strong><span>años</span></div>
       <div className="stat"><strong>Gran</strong><span>variedad de stock</span></div>
-      <div className="stat schedule-stat"><strong>HORARIO</strong><span>8:00–13:00<br />15:00–19:30</span></div>
+      <div className="stat schedule-stat"><strong>HORARIO</strong><span>8:00–13:00<br />15:00–20:00</span></div>
     </div>
   </div>;
 }

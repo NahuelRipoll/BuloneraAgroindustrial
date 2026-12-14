@@ -4,7 +4,7 @@ import { CartDrawer } from "@/components/cart-drawer";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { ProductCard } from "@/components/product-card";
-import { products } from "@/data/products";
+import { CatalogUnavailable } from "@/components/catalog-unavailable";
 import { getSupabaseProducts } from "@/lib/supabase-products";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const { q = "" } = await searchParams;
   const term = normalize(q.trim());
   const terms = term.split(/\s+/).filter(Boolean);
-  const catalog = await getSupabaseProducts(products);
+  const catalog = await getSupabaseProducts();
+  if (catalog === null) return <><Header /><CartDrawer /><main className="section container"><CatalogUnavailable /></main><Footer /></>;
   const results = terms.length ? catalog.filter((product) => {
     const variants = product.variants?.flatMap((variant) => [variant.sku, ...Object.values(variant.options)]) ?? [];
     const searchable = normalize([product.name, product.sku, product.brand, product.category, ...Object.values(product.specs), ...variants].join(" "));

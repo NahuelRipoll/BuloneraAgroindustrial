@@ -125,7 +125,8 @@ test('producción y master bloquean pagos aunque la bandera esté habilitada', (
 });
 
 test('la compilación oculta el botón en producción y conserva la configuración del preview', () => {
-  const source = stripTypeScriptTypes(readFileSync('next.config.ts', 'utf8')).replace(/^import .*;\s*$/gm, '').replace('export default nextConfig;', 'exports.config = nextConfig;');
+  const images = stripTypeScriptTypes(readFileSync('src/lib/product-image-sources.ts', 'utf8')).replace(/export /g, '');
+  const source = images + "\n" + stripTypeScriptTypes(readFileSync('next.config.ts', 'utf8')).replace(/^import .*;\s*$/gm, '').replace('export default nextConfig;', 'exports.config = nextConfig;');
   for (const env of [{ VERCEL_ENV: 'production', NEXT_PUBLIC_MERCADOPAGO_ENABLED: 'true' }, { VERCEL_GIT_COMMIT_REF: 'master', NEXT_PUBLIC_MERCADOPAGO_ENABLED: 'true' }]) {
     const context = { exports: {}, process: { env } };
     vm.runInNewContext(source, context);
