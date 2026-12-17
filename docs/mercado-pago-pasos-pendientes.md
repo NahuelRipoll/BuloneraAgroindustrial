@@ -2,7 +2,7 @@
 
 ## Producción · 17 de diciembre de 2026
 
-El procedimiento de octubre que sigue es histórico. Producción usa Checkout Pro, con `MP_LIVE=true`, `MP_SELLER_ID`, `MP_SELLER_DOCUMENT`, `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` y `APP_URL` en Vercel. El token de prueba usa otro nombre. Mantener el evento Pagos en la aplicación vendedora para `https://www.bagroindustrial.com/api/mercadopago/webhook`.
+El procedimiento de octubre que sigue es histórico. Producción usa Checkout Pro, con `MP_LIVE=true`, `MP_SELLER_ID`, `MP_SELLER_DOCUMENT`, `MP_LIVE_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` y `APP_URL` en Vercel. El token de prueba usa otro nombre. Mantener el evento Pagos en la aplicación vendedora para `https://www.bagroindustrial.com/api/mercadopago/webhook`.
 
 El carrito consulta `GET /api/checkout` para comprobar el vendedor. Las reservas duran 30 minutos. Los cobros verificados se acreditan en el panel de pedidos. Revisar allí cualquier pago tardío, duplicado, devolución o disputa antes de entregar. Nunca volver a cobrar para resolver una incidencia.
 

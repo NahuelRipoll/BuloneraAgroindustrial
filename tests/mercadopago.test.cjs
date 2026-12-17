@@ -118,7 +118,7 @@ test('pagos apagados por defecto y configuración HTTPS obligatoria', () => {
 test('producción solo confirma pagos reales con el procedimiento de producción', async () => {
   const payment = {id:123,live_mode:true,status:'approved',external_reference:'order',transaction_amount:100,currency_id:'ARS',collector_id:456};
   const {api,env,calls} = load(payment);
-  Object.assign(env,{VERCEL_ENV:'production',MP_LIVE:'true',MP_SELLER_ID:'456',MP_SELLER_DOCUMENT:'123',MERCADO_PAGO_ACCESS_TOKEN:'APP_USR-example',APP_URL:'https://www.bagroindustrial.com'});
+  Object.assign(env,{VERCEL_ENV:'production',MP_LIVE:'true',MP_SELLER_ID:'456',MP_SELLER_DOCUMENT:'123',MP_LIVE_ACCESS_TOKEN:'APP_USR-example',APP_URL:'https://www.bagroindustrial.com'});
   assert.equal(await api.confirmPayment('123','order'),'approved');
   assert.equal(calls[0][0],'record_live_mp_payment');
   payment.live_mode=false;

@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 export function paymentConfig() {
   const live = process.env.VERCEL_ENV === "production" && process.env.MP_LIVE === "true";
   if (!live && (process.env.VERCEL_ENV === "production" || process.env.VERCEL_GIT_COMMIT_REF === "master" || process.env.NEXT_PUBLIC_MERCADOPAGO_ENABLED !== "true")) throw new Error("Pagos deshabilitados");
-  const token = live ? process.env.MERCADO_PAGO_ACCESS_TOKEN : process.env.MERCADOPAGO_ACCESS_TOKEN;
+  const token = live ? process.env.MP_LIVE_ACCESS_TOKEN : process.env.MERCADOPAGO_ACCESS_TOKEN;
   const secret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
