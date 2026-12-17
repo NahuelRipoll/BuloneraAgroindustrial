@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test('transferencia móvil reserva productos y coordina el envío una vez pagados', async ({ page }) => {
+test('transferencia móvil reserva productos y coordina el envío una vez pagados', async ({ page }, testInfo) => {
   test.skip(process.env.NEXT_PUBLIC_TRANSFERS_ENABLED !== 'true');
   await page.setViewportSize({width:375,height:667});
   await setup(page, route => route.abort());
@@ -16,8 +16,14 @@ test('transferencia móvil reserva productos y coordina el envío una vez pagado
   await page.getByLabel('Forma de entrega').selectOption('shipping');
   await page.getByLabel('Nombre y apellido').fill('Cliente Test');
   await page.getByLabel('WhatsApp con código').fill('2634564130');
+  await page.getByRole('radio',{name:/Transferencia/}).check();
+  await expect(page.locator('.cart-buy')).toHaveCount(1);
+  await expect(page.locator('.cart-buy')).toHaveText('Comprar por transferencia');
+  expect(await page.locator('.cart-scroll').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('carrito.png')});
   await page.getByText('Comprar por transferencia').click();
   await expect(page.getByText('alias.prueba')).toBeVisible();
+  await expect(page.getByText(/Reserva de 24 horas hábiles. Vence el/)).toBeVisible();
   expect(calls[0].total).toBe(180);
   expect(calls[0].contact.mode).toBe('shipping');
   await page.getByText('Consultar estado del pedido').click();
@@ -100,14 +106,15 @@ test('respuesta vacía o no JSON muestra un aviso comprensible', async ({ page }
 
 test('carrito usa total sin transferencia y conserva productos cuando falla el checkout', async ({ page }) => {
   const { errors } = await setup(page, route => route.fulfill({ json: { status: 'pending' } }));
+  await page.route('**/api/checkout/transfer', route => route.fulfill({json:{enabled:true}}));
   const calls = [];
   await page.route('**/api/checkout', async route => { calls.push(route.request().postDataJSON()); await route.fulfill({ status: 409, json: { error: 'Un producto cambió o no tiene stock.' } }); });
   await page.goto('/tienda');
   await page.getByRole('button', { name: /Carrito/ }).click();
   const drawer = page.getByRole('complementary', { name: 'Carrito', exact: true });
-  await expect(drawer.getByText('Total con Mercado Pago', { exact: true })).toBeVisible();
+  await expect(drawer.getByRole('radio',{name:/Mercado Pago/})).toBeChecked();
   await expect(drawer.locator('.cart-foot')).toContainText(/200/);
-  await expect(drawer.locator('.cart-foot')).toContainText(/180/);
+  if (process.env.NEXT_PUBLIC_TRANSFERS_ENABLED === 'true') await expect(drawer.locator('.cart-foot')).toContainText(/180/);
   await page.getByRole('button', { name: 'Ir a Mercado Pago (prueba)' }).click();
   await expect(drawer.getByRole('alert')).toHaveText('Un producto cambió o no tiene stock.');
   await expect(page.getByRole('button', { name: 'Ir a Mercado Pago (prueba)' })).toBeEnabled();
