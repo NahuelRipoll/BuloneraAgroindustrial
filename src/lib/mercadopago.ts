@@ -26,9 +26,9 @@ export async function liveSeller(token: string) {
   return seller;
 }
 
-export async function mercadoPago<T>(token: string, path: string, body?: unknown): Promise<T> {
+export async function mercadoPago<T>(token: string, path: string, body?: unknown, method = body ? "POST" : "GET"): Promise<T> {
   const response = await fetch(`https://api.mercadopago.com${path}`, {
-    method: body ? "POST" : "GET",
+    method,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
     cache: "no-store",
@@ -36,6 +36,33 @@ export async function mercadoPago<T>(token: string, path: string, body?: unknown
   });
   if (!response.ok) throw new Error(`Mercado Pago respondió ${response.status}`);
   return response.json();
+}
+
+export async function canRetryPayment(token: string, order: string) {
+  const { results, paging } = await mercadoPago<{results:Payment[]; paging:{total:number}}>(
+    token, "/v1/payments/search?external_reference=" + encodeURIComponent(order)
+  );
+  if (!Array.isArray(results) || paging?.total !== results.length) return false;
+  for (const payment of results) {
+    if (payment.external_reference !== order) return false;
+    if (payment.status === "approved") await confirmPayment(String(payment.id),order);
+    if (!["cancelled","rejected"].includes(payment.status)) return false;
+  }
+  return true;
+}
+
+export async function closePreference(token:string, id:string, order:string) {
+  const path = "/checkout/preferences/" + encodeURIComponent(id);
+  type Preference = {external_reference:string; expires:boolean; expiration_date_to:string};
+  const closed = (p:Preference) => p.external_reference === order && p.expires && Date.parse(p.expiration_date_to) <= Date.now();
+  const current = await mercadoPago<Preference>(token,path);
+  if (current.external_reference !== order) throw new Error("Preferencia ajena");
+  if (closed(current)) return;
+  const updated = await mercadoPago<Preference>(token,path,{
+    expires:true, expiration_date_from:new Date(Date.now()-3600000).toISOString(),
+    expiration_date_to:new Date(Date.now()-1000).toISOString(),
+  },"PUT");
+  if (!closed(updated)) throw new Error("Mercado Pago no confirmó el cierre");
 }
 
 export function validSignature(id: string, requestId: string, signature: string, secret: string) {

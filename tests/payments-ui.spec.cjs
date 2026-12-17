@@ -43,6 +43,31 @@ const order = '11111111-1111-4111-8111-111111111111';
 const token = '22222222-2222-4222-8222-222222222222';
 const result = `/compra/resultado?order=${order}&token=${token}&payment_id=123`;
 
+for (const action of ['cancel','resume']) {
+  test('compra abandonada permite '+action+' sin crear otro pedido',async ({page})=>{
+    let cancelled=false;
+    const {requests}=await setup(page,(route)=>{
+      const body=route.request().postDataJSON();
+      if(body.action==='cancel') cancelled=true;
+      return route.fulfill({json:body.action==='resume' ? {url:'https://www.mercadopago.com.ar/checkout/saved'} :
+        {status:cancelled?'cancelled':'pending',live:true,total:200,mode:'pickup',lines:[[order,2]],expires:Date.now()+600000}});
+    });
+    await page.route('https://www.mercadopago.com.ar/**',r=>r.fulfill({body:'Retomado'}));
+    await page.goto(result.replace('payment_id=123','payment_id=null'));
+    await expect(page.getByText(/Reserva por/)).toBeVisible();
+    if(action==='cancel'){
+      page.once('dialog',dialog=>dialog.accept());
+      await page.getByText('Cancelar compra y liberar reserva').click();
+      await expect(page.getByRole('status')).toContainText('Compra cancelada');
+      await expect(page.getByText(/Retomar pago/)).toHaveCount(0);
+    } else {
+      await page.getByText(/Retomar pago/).click();
+      await expect(page).toHaveURL('https://www.mercadopago.com.ar/checkout/saved');
+    }
+    expect(requests[1]).toEqual({order,token,action});
+  });
+}
+
 for (const [mode,delivery] of [['pickup','retiro'],['shipping','envío']]) {
   test('WhatsApp con pago confirmado para '+delivery,async ({page})=>{
     await page.setViewportSize({width:375,height:667});

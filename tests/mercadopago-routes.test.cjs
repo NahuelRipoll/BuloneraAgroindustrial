@@ -14,6 +14,34 @@ function route(file, api) {
 const origin = 'https://preview.example';
 const order = '11111111-1111-4111-8111-111111111111';
 const token = '22222222-2222-4222-8222-222222222222';
+test('retoma la misma preferencia y solo libera después de cerrar y volver a verificar el pago', async () => {
+  const calls = [];
+  let safe = true;
+  const row = { payment:'pending', total:100, items:[], contact:{mode:'pickup'},
+    expires_at:new Date(Date.now()+60000).toISOString(), mp_preference:'pref', mp_url:'https://www.mercadopago.com.ar/checkout/test' };
+  const db = {
+    from:()=>({select(){return this},not(){return this},eq(key,value){this[key]=value;return this},
+      maybeSingle(){return {data:this.status_token===token && this.id===order ? row : null}}}),
+    rpc:async name=>{calls.push(name);row.payment='cancelled';return {error:null}}
+  };
+  const post=route('src/app/api/checkout/status/route.ts',{
+    paymentConfig:()=>({db,origin,live:true,token:'access'}),
+    canRetryPayment:async()=>{calls.push('check');return safe},
+    closePreference:async()=>{calls.push('close')},
+  });
+  const run=(action,key=token)=>post(new Request(origin+'/api/checkout/status',{method:'POST',headers:{origin},body:JSON.stringify({order,token:key,action})}));
+  assert.equal((await run('cancel',order)).status,404);
+  assert.deepEqual(calls,[]);
+  assert.equal((await (await run('resume')).json()).url,row.mp_url);
+  safe=false;
+  assert.equal((await run('cancel')).status,409);
+  assert.equal((await run('resume')).status,409);
+  assert.deepEqual(calls,['check','check','check']);
+  safe=true;
+  assert.equal((await (await run('cancel')).json()).status,'cancelled');
+  assert.deepEqual(calls.slice(3),['check','close','check','cancel_live_mp']);
+  assert.equal((await (await run('resume')).json()).url,undefined);
+});
 function statusRoute({ status = 'pending', payment = 'approved', dbError = null, confirmError = false } = {}) {
   const confirmations = [], queries = [];
   const db = { from: table => ({ select: fields => {

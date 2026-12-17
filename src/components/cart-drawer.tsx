@@ -3,6 +3,7 @@
 import { MessageCircle, Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
 import { OrderWhatsApp } from "@/components/order-whatsapp";
+import { activeOrders, PendingCheckout, sameCart, saveOrder, type Pending } from "@/components/pending-checkout";
 import { formatCurrency } from "@/lib/format";
 import { orderContact } from "@/lib/order-contact";
 import { useState, useRef, useEffect } from "react";
@@ -26,6 +27,16 @@ export function CartDrawer() {
   const mp = live ? enabled : process.env.NEXT_PUBLIC_MERCADOPAGO_ENABLED === "true";
   const transfer = transfers && (!mp || method === "transfer");
   const { items, isOpen, closeCart, updateQuantity, removeItem, subtotal, transferTotal, clearCart } = useCart();
+  const [reservations,setReservations] = useState<Pending[]>([]);
+  const lines = items.map(({product,quantity}):[string,number]=>[product.id,quantity]);
+  const pending = reservations.find(o=>sameCart(o.lines,lines));
+  useEffect(()=>{
+    if (!isOpen || !live) return;
+    const refresh = () => { setReservations(activeOrders()); setPaying(false); };
+    refresh();
+    window.addEventListener("pageshow",refresh);
+    return ()=>window.removeEventListener("pageshow",refresh);
+  },[isOpen,live]);
   const [loadingMethods, setLoadingMethods] = useState(true);
   useEffect(() => {
     if (!isOpen) return;
@@ -113,6 +124,7 @@ export function CartDrawer() {
       }
       if (!response.ok || typeof data?.url !== "string") throw new Error(typeof data?.error === "string" ? data.error : "No pudimos iniciar el pago.");
       if (live && data.order) {
+        setReservations(saveOrder(data.order,{order:data.order,token:data.token,expires:data.expires,total:subtotal,mode:delivery,lines}));
         try { sessionStorage.setItem("mp-checkout",JSON.stringify({order:data.order,cart:localStorage.getItem("bulonera-cart")})); } catch {}
       }
       window.location.assign(data.url);
@@ -147,6 +159,18 @@ export function CartDrawer() {
         </div>
 
         <div className="cart-scroll">
+        {reservations.length > 0 && <div style={{padding:"0 16px"}}>
+          {pending && <PendingCheckout key={pending.order} reservation={pending} onChange={state=>{
+            setReservations(saveOrder(pending.order));
+            if (state !== "cancelled" && state !== "timeout") window.location.assign("/compra/resultado?" + new URLSearchParams({order:pending.order,token:pending.token}));
+            else setPaymentError("");
+          }} />}
+          {pending && <a className="cart-consult" href={"/compra/resultado?" + new URLSearchParams({order:pending.order,token:pending.token})}>Consultar estado del pedido</a>}
+          {reservations.filter(o=>o!==pending && o.expires>Date.now()).map(o=>
+            <a key={o.order} className="cart-consult" href={"/compra/resultado?" + new URLSearchParams({order:o.order,token:o.token})}>
+              Ver compra pendiente de {formatCurrency(o.total)}
+            </a>)}
+        </div>}
         {receipt && <section className="card" style={{padding:18, overflowWrap:"anywhere"}} role="status">
           <h3>{receipt.payment === "paid" ? "¡Gracias por tu compra! Pago confirmado" : receipt.payment === "pending" ? "Reserva pendiente de transferencia" : "Reserva vencida o cancelada"}</h3>
           <p>Pedido {receipt.id}</p>
@@ -197,7 +221,7 @@ export function CartDrawer() {
           )}
         </div>
 
-        <div className="cart-foot" hidden={!!receipt && !items.length}>
+        <div className="cart-foot" hidden={!!pending || (!!receipt && !items.length)}>
           {items.length > 0 && <div className="cart-delivery">
             <label>Forma de entrega
               <select value={delivery} disabled={paying} onChange={event => setDelivery(event.target.value)}>
@@ -237,7 +261,7 @@ export function CartDrawer() {
           </>}
         </div>
         </div>
-        {items.length > 0 && !loadingMethods && (mp || transfers) && <div className="cart-confirm">
+        {!pending && items.length > 0 && !loadingMethods && (mp || transfers) && <div className="cart-confirm">
           {paymentError && <p role="alert">{paymentError}</p>}
           <div aria-live="polite"><span>{shipping ? "Total sin envío" : "Total a pagar"}</span><strong>{formatCurrency(transfer ? transferTotal : subtotal)}</strong></div>
           <button className="button cart-buy" disabled={paying} aria-busy={paying} onClick={checkout}>

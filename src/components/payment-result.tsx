@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { OrderWhatsApp } from "@/components/order-whatsapp";
+import { PendingCheckout, saveOrder, type Pending } from "@/components/pending-checkout";
 
 export function PaymentResult() {
   const params = useSearchParams();
@@ -12,9 +13,11 @@ export function PaymentResult() {
   const [message, setMessage] = useState("Verificando el pago con Mercado Pago…");
   const [coordination, setCoordination] = useState<{order:string; shipping:boolean; total:number; products:string[]; test:boolean}>();
   const [attempt, setAttempt] = useState(0);
+  const [pending,setPending] = useState<Pending>();
   useEffect(() => {
     const controller = new AbortController();
     setCoordination(undefined);
+    setPending(undefined);
     if (!order || !token) { setMessage("Faltan los datos del pedido. Consultanos si necesitás ayuda."); return; }
     fetch("/api/checkout/status", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -27,6 +30,14 @@ export function PaymentResult() {
         setCoordination({order, shipping:data.mode === "shipping", total:data.total, products:data.products ?? [], test:!data.live});
       }
       if (data.live) {
+        if (data.status === "pending" && data.expires > Date.now() && data.lines) {
+          const reservation = {order,token,total:data.total,mode:data.mode,expires:data.expires,lines:data.lines};
+          saveOrder(order,reservation);
+          setPending(reservation);
+          setMessage("Todavía no recibimos la confirmación de pago. Si ya pagaste, consultá el estado.");
+          return;
+        }
+        saveOrder(order);
         if (data.status === "paid") {
           try {
             const snapshot = JSON.parse(sessionStorage.getItem("mp-checkout") || "null");
@@ -36,7 +47,11 @@ export function PaymentResult() {
             }
           } catch {}
           setMessage("¡Gracias por tu compra! Mercado Pago confirmó el pago.");
-        } else if (data.status === "review" || data.status === "expired") {
+        } else if (data.status === "cancelled") {
+          setMessage("Compra cancelada. Liberamos la reserva y conservamos tu carrito.");
+        } else if (data.status === "expired") {
+          setMessage("La reserva venció. Si no pagaste, podés volver a comprar desde la tienda. Si pagaste, consultanos antes de volver a pagar.");
+        } else if (data.status === "review") {
           setMessage("Necesitamos revisar el pedido. Si abonaste, no vuelvas a pagar. Contactanos con el número de pedido.");
         } else if (["rejected","cancelled"].includes(data.status)) {
           setMessage("El pago no se completó. La reserva se libera a los 30 minutos de iniciar la compra.");
@@ -49,6 +64,7 @@ export function PaymentResult() {
   }, [order, token, paymentId, attempt]);
   return <div style={{ margin: "24px 0" }}>
     <p role="status">{message}</p>
+    {pending && pending.order===order && <PendingCheckout reservation={pending} onChange={()=>setAttempt(v=>v+1)} />}
     {order ? <p style={{overflowWrap:"anywhere"}}>Pedido: <strong>{order}</strong></p> : null}
     {coordination && coordination.order === order && <OrderWhatsApp {...coordination} method="Mercado Pago" />}
     {process.env.NEXT_PUBLIC_MP_PRODUCTION === "true" ? <p>El envío se coordina por WhatsApp y se abona aparte. El retiro en el local es gratuito.</p> : <p>Entorno de pruebas. El envío o retiro se coordina por WhatsApp; no se cobra envío en este checkout.</p>}

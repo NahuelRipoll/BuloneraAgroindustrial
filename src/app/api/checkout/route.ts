@@ -61,14 +61,17 @@ export async function POST(request: Request) {
       const source = createHmac("sha256",secret).update(request.headers.get("x-vercel-forwarded-for") || request.headers.get("x-forwarded-for") || "local").digest("hex");
       const {error} = await db.rpc("reserve_live_mp",{ref:id,status_key:statusToken,seller:String(seller.id),expected:total,
         buyer:{...contact,source},lines:items.map(({id,sku,quantity})=>({id,sku,quantity}))});
-      if (error) return NextResponse.json({error:"No pudimos reservar. Verificá el stock y si ya tenés un pedido pendiente."},{status:409});
+      if (error) return NextResponse.json({error:error.message === "Reserva pendiente"
+        ? "Ya hay una reserva pendiente. Volvé al navegador donde iniciaste la compra para retomarla o cancelarla."
+        : error.message === "Límite temporal" ? "Alcanzaste el límite de reservas por hora. Consultanos por WhatsApp."
+        : "No pudimos reservar. Actualizá el carrito para verificar precios y stock."},{status:409});
       abortReservation = () => db.rpc("abort_live_mp",{ref:id});
     } else {
       const { error: insertError } = await db.from("mercadopago_checkouts").insert({ id, status_token: statusToken, total, items, collector_id: String(seller.id) });
       if (insertError) throw new Error("No se pudo guardar el pedido");
     }
     const back = `${origin}/compra/resultado?order=${id}&token=${statusToken}`;
-    const preference = await mercadoPago<{ init_point: string }>(token, "/checkout/preferences", {
+    const preference = await mercadoPago<{ init_point: string; id:string }>(token, "/checkout/preferences", {
       items: items.map(({ id, title, quantity, unit_price, currency_id }) => ({ id, title, quantity, unit_price, currency_id })),
       external_reference: id,
       back_urls: { success: back, failure: back, pending: back },
@@ -80,7 +83,13 @@ export async function POST(request: Request) {
     });
     const redirect = new URL(preference.init_point);
     if (redirect.protocol !== "https:" || !(redirect.hostname === "mercadopago.com.ar" || redirect.hostname.endsWith(".mercadopago.com.ar"))) throw new Error("URL de pago inválida");
-    return NextResponse.json({ url: redirect.href, ...(live ? {order:id} : {}) });
+    if (live) {
+      if (!preference.id) throw new Error("Falta la preferencia");
+      const {error} = await db.from("transfer_orders").update({mp_preference:preference.id,mp_url:redirect.href})
+        .eq("id",id).eq("payment","pending").select("id").single();
+      if (error) throw new Error("No se pudo guardar la preferencia");
+    }
+    return NextResponse.json({ url: redirect.href, ...(live ? {order:id,token:statusToken,expires:start+1800000} : {}) }, {headers:{"Cache-Control":"no-store"}});
   } catch (error) {
     if (abortReservation) await Promise.resolve(abortReservation()).catch(()=>null);
     console.error("Checkout:", error instanceof Error ? error.message : "Error inesperado");

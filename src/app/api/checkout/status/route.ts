@@ -1,29 +1,47 @@
 import { NextResponse } from "next/server";
-import { confirmPayment, paymentConfig } from "@/lib/mercadopago";
+import { canRetryPayment, closePreference, confirmPayment, paymentConfig } from "@/lib/mercadopago";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const { db, origin, live } = paymentConfig();
+    const { db, origin, live, token: accessToken } = paymentConfig();
     if (request.headers.get("origin") !== origin) return new NextResponse(null, { status: 403 });
-    const { order, token, paymentId } = await request.json();
+    const { order, token, paymentId, action } = await request.json();
     if (typeof order !== "string" || typeof token !== "string" || order.length !== 36 || token.length !== 36) return new NextResponse(null, { status: 400 });
     if (live) {
-      const read = () => db.from("transfer_orders").select("payment,total,items,contact,mp_issue").not("mp_seller","is",null).eq("id",order).eq("status_token",token).maybeSingle();
+      const read = () => db.from("transfer_orders").select("payment,total,items,contact,mp_issue,mp_preference,mp_url,expires_at").not("mp_seller","is",null).eq("id",order).eq("status_token",token).maybeSingle();
       let result = await read();
       if (result.error) throw result.error;
       if (!result.data) return new NextResponse(null,{status:404});
       let reported = "";
-      if (paymentId && result.data.payment !== "paid") {
+      if (paymentId && result.data.payment === "pending") {
         if (typeof paymentId !== "string" || !/^\d{1,30}$/.test(paymentId)) return new NextResponse(null,{status:400});
         reported = await confirmPayment(paymentId,order);
         result = await read();
       }
+      const available = (r:typeof result.data | null) => r && r.payment === "pending" && !r.mp_issue && r.mp_preference && r.mp_url && Date.parse(r.expires_at)>Date.now();
+      if ((action === "cancel" || action === "resume") && available(result.data)) {
+        if (!await canRetryPayment(accessToken,order)) {
+          return NextResponse.json({error:"Mercado Pago registra un pago o está verificándolo. Consultá el estado antes de continuar."},{status:409});
+        }
+        if (action === "cancel") {
+          await closePreference(accessToken,result.data!.mp_preference,order);
+          if (!await canRetryPayment(accessToken,order)) return NextResponse.json({error:"Hay un pago en revisión. Consultá el estado."},{status:409});
+          const {error} = await db.rpc("cancel_live_mp",{ref:order,status_key:token});
+          if (error) throw error;
+        }
+        result = await read();
+        if (action === "resume" && available(result.data)) {
+          return NextResponse.json({url:result.data!.mp_url},{headers:{"Cache-Control":"no-store"}});
+        }
+      }
       const row = result.data;
       if (!row) throw new Error("Pedido no disponible");
-      const status = row.mp_issue ? "review" : row.payment === "pending" && ["rejected","cancelled"].includes(reported) ? reported : row.payment;
+      const status = row.mp_issue ? "review" : row.payment === "pending" && Date.parse(row.expires_at)<=Date.now() ? "expired" : row.payment;
+      const retry = available(row) && (!reported || ["rejected","cancelled"].includes(reported));
       return NextResponse.json({status,total:row.total,live:true,mode:row.contact.mode,
+        ...(retry ? {expires:Date.parse(row.expires_at),lines:row.items.map((i:{id:string;quantity:number})=>[i.id,i.quantity])} : {}),
         products:row.items.map((i:{title:string;quantity:number;sku:string})=>i.quantity+" × "+i.title+" ("+i.sku+")")
       },{headers:{"Cache-Control":"no-store"}});
     }
