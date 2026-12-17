@@ -147,6 +147,7 @@ function loadCheckout({ stock = 5, testSeller = true, redirectUrl = 'https://www
   }) };
   const context = { exports: {}, URL, Date, console,
     require: (name) => name === 'next/server' ? { NextResponse: { json: (data, options) => ({ status: options?.status ?? 200, data }) } }
+      : name === '@/lib/order-contact' ? require('../src/lib/order-contact.ts')
       : name === '@/lib/mercadopago' ? {
         paymentConfig: () => ({ db, token: 'test', origin: 'https://preview.example' }),
         mercadoPago: async (_token, path, body) => {
@@ -164,6 +165,17 @@ function loadCheckout({ stock = 5, testSeller = true, redirectUrl = 'https://www
   const request = (items, origin = 'https://preview.example') => ({ headers: new Headers({ origin }), text: async () => JSON.stringify({ items }) });
   return { post: context.exports.POST, saved, preferences, request };
 }
+
+test('envío a coordinar cobra solo productos y conserva el contacto fuera de la preferencia', async () => {
+  const { post, request, saved, preferences } = loadCheckout();
+  const r = request([]);
+  const contact = {name:'Comprador',phone:'5492611111111',mode:'shipping'};
+  r.text = async () => JSON.stringify({ contact, items:[{ id:productId,sku:'B-1',quantity:2 }] });
+  assert.equal((await post(r)).status,200);
+  assert.equal(saved[0].total,160);
+  assert.deepEqual(saved[0].items[0].contact,contact);
+  assert.equal(preferences[0].items[0].contact,undefined);
+});
 
 test('checkout ignora el precio enviado y cobra la oferta de la base', async () => {
   const { post, request, saved, preferences } = loadCheckout();

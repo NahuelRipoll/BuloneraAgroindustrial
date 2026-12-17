@@ -11,6 +11,11 @@ export default function AdminPage() {
     <div className="admin-title"><span className="eyebrow">Administración</span><h1>Panel general</h1><p>Gestioná el catálogo y el contenido comercial de la tienda desde un solo lugar.</p></div>
     <AdminAuthGate>
       <section className="admin-dashboard-grid">
+        {process.env.NEXT_PUBLIC_TRANSFERS_ENABLED === "true" && <Link className="admin-module-card" href="/admin/pedidos">
+          <div className="admin-module-icon"><CreditCard size={30} /></div>
+          <div><h2>Pedidos y entregas</h2><p>Confirmá transferencias, gestioná reservas y coordiná los envíos.</p></div>
+          <ChevronRight className="admin-module-arrow" />
+        </Link>}
         <Link className="admin-module-card" href="/admin/respaldos">
           <div className="admin-module-icon"><Package size={30} /></div>
           <div><span className="eyebrow">Protección de datos</span><h2>Respaldos</h2><p>Descargá copias del catálogo y recuperá productos, variantes y fotos.</p></div>

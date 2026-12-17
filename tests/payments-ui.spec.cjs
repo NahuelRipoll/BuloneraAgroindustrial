@@ -1,5 +1,32 @@
 const { test, expect } = require('@playwright/test');
 
+test('transferencia móvil reserva productos y coordina el envío una vez pagados', async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_TRANSFERS_ENABLED !== 'true');
+  await page.setViewportSize({width:375,height:667});
+  await setup(page, route => route.abort());
+  const calls = [];
+  await page.route('**/api/checkout/transfer', route => {
+    if (route.request().method() === 'GET') return route.fulfill({json:{enabled:true}});
+    const body = route.request().postDataJSON();
+    calls.push(body);
+    return route.fulfill({json:body.token ? {payment:'paid'} : {id:order,token,total:180,expires:new Date(Date.now()+86400000).toISOString(),account:'alias.prueba'}});
+  });
+  await page.goto('/tienda');
+  await page.getByRole('button',{name:/Carrito/}).first().click();
+  await page.getByLabel('Forma de entrega').selectOption('shipping');
+  await page.getByLabel('Nombre y apellido').fill('Cliente Test');
+  await page.getByLabel('WhatsApp con código').fill('2634564130');
+  await page.getByText('Comprar por transferencia').click();
+  await expect(page.getByText('alias.prueba')).toBeVisible();
+  expect(calls[0].total).toBe(180);
+  expect(calls[0].contact.mode).toBe('shipping');
+  await page.getByText('Consultar estado del pedido').click();
+  const link = page.getByText('Coordinar envío por WhatsApp');
+  await expect(link).toBeVisible();
+  expect(decodeURIComponent(await link.getAttribute('href'))).toContain('2 × Producto de prueba');
+  expect(await link.getAttribute('href')).not.toContain(token);
+});
+
 const order = '11111111-1111-4111-8111-111111111111';
 const token = '22222222-2222-4222-8222-222222222222';
 const result = `/compra/resultado?order=${order}&token=${token}&payment_id=123`;

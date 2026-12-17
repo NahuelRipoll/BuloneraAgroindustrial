@@ -1,3 +1,4 @@
+import { orderContact } from "@/lib/order-contact";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { mercadoPago, paymentConfig } from "@/lib/mercadopago";
@@ -12,6 +13,8 @@ export async function POST(request: Request) {
     if (raw.length > 16000) return NextResponse.json({ error: "Pedido demasiado grande." }, { status: 400 });
     let body;
     try { body = JSON.parse(raw); } catch { return NextResponse.json({ error: "Pedido inválido." }, { status: 400 }); }
+    const contact = orderContact(body?.contact);
+    if (body?.contact && !contact) return NextResponse.json({ error: "Revisá los datos de contacto." }, { status: 400 });
     const lines: { id: string; sku: string; quantity: number }[] = body?.items;
     if (!Array.isArray(lines) || !lines.length || lines.length > 50 || lines.some((line) => !line || typeof line.id !== "string" || typeof line.sku !== "string" || line.sku.length > 100 || !Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 10000) || new Set(lines.map((line) => line.id)).size !== lines.length) {
       return NextResponse.json({ error: "Revisá los productos y cantidades del carrito." }, { status: 400 });
@@ -33,7 +36,7 @@ export async function POST(request: Request) {
       const offer = product.featured && Number(product.offer_price) > 0 ? Number(product.offer_price) : null;
       const price = variant ? (offer && Number(product.price) > 0 ? Math.round(Number(variant.price) * offer / Number(product.price)) : Number(variant.price)) : offer ?? Number(product.price);
       if (!Number.isFinite(price) || price <= 0) return NextResponse.json({ error: "Este producto requiere una cotización por WhatsApp." }, { status: 409 });
-      items.push({ id: line.id, title: `${product.name}${variant ? ` — ${Object.values(variant.options ?? {}).join(" / ")}` : ""}`, quantity: line.quantity, unit_price: price, currency_id: "ARS", product_id: product.id, sku: sellable.sku });
+      items.push({ ...(contact && !items.length ? { contact } : {}), id: line.id, title: `${product.name}${variant ? ` — ${Object.values(variant.options ?? {}).join(" / ")}` : ""}`, quantity: line.quantity, unit_price: price, currency_id: "ARS", product_id: product.id, sku: sellable.sku });
     }
     const total = Math.round(items.reduce((sum, item) => sum + item.unit_price * item.quantity, 0) * 100) / 100;
     const id = randomUUID();

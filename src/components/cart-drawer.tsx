@@ -3,23 +3,84 @@
 import { Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
 import { formatCurrency } from "@/lib/format";
-import { useState } from "react";
+import { orderContact } from "@/lib/order-contact";
+import { useState, useRef, useEffect } from "react";
+
+type Receipt = {id:string; token:string; total:number; expires:string; account:string; message:string; shipping:boolean; payment:string; tracking?:string};
+const storageKey = "transfer-receipt";
 
 export function CartDrawer() {
   const [paying, setPaying] = useState(false);
   const [paymentError, setPaymentError] = useState("");
+  const [delivery, setDelivery] = useState("pickup");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [receipt, setReceipt] = useState<Receipt>();
+  const ref = useRef("");
+  const shipping = delivery === "shipping";
+  const [transfers,setTransfers] = useState(false);
+  const mp = process.env.NEXT_PUBLIC_MERCADOPAGO_ENABLED === "true";
   const { items, isOpen, closeCart, updateQuantity, removeItem, subtotal, transferTotal, clearCart } = useCart();
 
-  async function checkout() {
+  useEffect(() => {
+    if (!isOpen || process.env.NEXT_PUBLIC_TRANSFERS_ENABLED !== "true") return;
+    const controller = new AbortController();
+    fetch("/api/checkout/transfer",{signal:controller.signal,cache:"no-store"})
+      .then(response => response.json()).then(data => setTransfers(data.enabled === true))
+      .catch(() => { if (!controller.signal.aborted) setTransfers(false); });
+    return () => controller.abort();
+  },[isOpen]);
+
+  useEffect(() => {
+    if (!transfers || !isOpen) return;
+    try {
+      const stored = sessionStorage.getItem(storageKey);
+      if (stored) setReceipt(JSON.parse(stored));
+    } catch { /* El navegador puede bloquear el almacenamiento. */ }
+  }, [isOpen,transfers]);
+
+  async function checkReceipt(order: Receipt) {
+    setPaymentError("");
+    try {
+      const result = await fetch("/api/checkout/transfer", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({ref:order.id,token:order.token}),
+      });
+      if (!result.ok) throw new Error();
+      const data = await result.json();
+      const updated = {...order, payment:data.payment, tracking:data.tracking, expires:data.expires_at};
+      setReceipt(current => current?.id === order.id ? updated : current);
+      if (JSON.parse(sessionStorage.getItem(storageKey) || "null")?.id === order.id)
+        sessionStorage.setItem(storageKey, JSON.stringify(updated));
+    } catch { setPaymentError("No pudimos consultar la transferencia. Volvé a intentarlo."); }
+  }
+
+  async function checkout(transfer = false) {
+    const contact = orderContact({ name, phone: phone.length === 10 ? "549"+phone : phone, mode: delivery });
+    if (!contact && (transfer || shipping || name || phone)) {
+      setPaymentError("Ingresá tu nombre y WhatsApp con código de país y área (10 a 15 dígitos).");
+      return;
+    }
     if (paying) return;
     setPaying(true);
     setPaymentError("");
     try {
-      const response = await fetch("/api/checkout", {
+      if (transfer && !ref.current) ref.current = crypto.randomUUID();
+      const response = await fetch(transfer ? "/api/checkout/transfer" : "/api/checkout", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: items.map(({ product, quantity }) => ({ id: product.id, sku: product.sku, quantity })) }),
+        body: JSON.stringify({ ...(contact ? { contact } : {}), ...(transfer ? { ref: ref.current, total: transferTotal } : {}), items: items.map(({ product, quantity }) => ({ id: product.id, sku: product.sku, quantity })) }),
       });
       const data = await response.json().catch(() => null);
+      if (transfer && response.ok && data?.id) {
+        const message = ["Pedido " + data.id, shipping ? "Envío a coordinar." : "Retiro en el local", ...items.map(({product,quantity}) => quantity + " × " + product.name)].join("\n");
+        const reservation = { ...data, message, shipping, payment:"pending" };
+        setReceipt(reservation);
+        try { sessionStorage.setItem(storageKey, JSON.stringify(reservation)); } catch { /* Sigue visible en el carrito. */ }
+        ref.current = "";
+        clearCart();
+        setPaying(false);
+        return;
+      }
       if (!response.ok || typeof data?.url !== "string") throw new Error(typeof data?.error === "string" ? data.error : "No pudimos iniciar el pago.");
       window.location.assign(data.url);
     } catch (error) {
@@ -35,6 +96,7 @@ export function CartDrawer() {
     ...items.map((line) => `- ${line.quantity} x ${line.product.name} (${formatCurrency(line.product.price)} c/u)`),
     `Subtotal: ${formatCurrency(subtotal)}`,
     `Total por transferencia: ${formatCurrency(transferTotal)}`,
+    shipping ? "Envío a coordinar después del pago." : "Retiro en el local",
   ].join("\n");
   const checkoutUrl = `https://wa.me/5492634564130?text=${encodeURIComponent(orderText)}`;
 
@@ -51,8 +113,25 @@ export function CartDrawer() {
           </button>
         </div>
 
+        <div className="cart-scroll">
+        {receipt && <section className="card" style={{padding:18, overflowWrap:"anywhere"}} role="status">
+          <h3>{receipt.payment === "paid" ? "¡Gracias por tu compra! Pago confirmado" : receipt.payment === "pending" ? "Reserva pendiente de transferencia" : "Reserva vencida o cancelada"}</h3>
+          <p>Pedido {receipt.id}</p>
+          {receipt.payment === "pending" && (Date.parse(receipt.expires) > Date.now() ? <>
+            <p>Transferí {formatCurrency(receipt.total)} por los productos. Verificá el titular antes de confirmar.</p>
+            {receipt.account.split(" · ").map((part,index) => <div key={index}><strong>{part}</strong></div>)}
+            <p>Reserva hasta el {new Date(receipt.expires).toLocaleString("es-AR", { timeZone: "America/Argentina/Mendoza" })} (hora argentina). Conservá estos datos. Una vez acreditado el pago coordinamos la entrega.</p>
+          </> : <p>El plazo terminó. Consultá el estado antes de transferir.</p>)}
+          {receipt.tracking && <p>Seguimiento · {receipt.tracking}</p>}
+          <a className="button" target="_blank" rel="noreferrer" href={"https://wa.me/5492634564130?text=" + encodeURIComponent(receipt.message)}>
+            {receipt.payment === "paid" ? receipt.shipping ? "Coordinar envío por WhatsApp" : "Coordinar retiro por WhatsApp" : "Consultar o enviar comprobante"}
+          </a>
+          <button className="button-outline" onClick={() => checkReceipt(receipt)}>Consultar estado del pedido</button>
+          <button className="button-outline" onClick={() => { setReceipt(undefined); sessionStorage.removeItem(storageKey); }}>Cerrar comprobante</button>
+          {!items.length && paymentError && <p role="alert">{paymentError}</p>}
+        </section>}
         <div className="cart-items">
-          {items.length === 0 ? (
+          {items.length === 0 ? receipt ? null : (
             <div className="card" style={{ textAlign: "center" }}>
               <ShoppingCart size={48} />
               <p>Tu carrito está vacío.</p>
@@ -66,15 +145,15 @@ export function CartDrawer() {
                   <strong className="transfer">{formatCurrency(line.product.price)}</strong>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
                     <div className="qty">
-                      <button onClick={() => updateQuantity(line.product.id, line.quantity - 1)} aria-label="Restar unidad">
+                      <button disabled={paying} onClick={() => updateQuantity(line.product.id, line.quantity - 1)} aria-label="Restar unidad">
                         <Minus size={14} />
                       </button>
                       <span>{line.quantity}</span>
-                      <button onClick={() => updateQuantity(line.product.id, line.quantity + 1)} aria-label="Sumar unidad">
+                      <button disabled={paying} onClick={() => updateQuantity(line.product.id, line.quantity + 1)} aria-label="Sumar unidad">
                         <Plus size={14} />
                       </button>
                     </div>
-                    <button className="icon-button" onClick={() => removeItem(line.product.id)} aria-label="Quitar producto">
+                    <button className="icon-button" disabled={paying} onClick={() => removeItem(line.product.id)} aria-label="Quitar producto">
                       <Trash2 size={18} />
                     </button>
                   </div>
@@ -84,7 +163,20 @@ export function CartDrawer() {
           )}
         </div>
 
-        <div className="cart-foot">
+        <div className="cart-foot" hidden={!!receipt && !items.length}>
+          {items.length > 0 && <div className="cart-delivery">
+            <label>Forma de entrega
+              <select value={delivery} disabled={paying} onChange={event => setDelivery(event.target.value)}>
+                <option value="pickup">Retiro en el local · Gratis</option>
+                <option value="shipping">Envío a coordinar</option>
+              </select>
+            </label>
+            {shipping && <small>Pagás solo los productos. El envío se paga aparte. Después de la compra coordinamos por WhatsApp el costo y el transporte con Andreani o Correo Argentino.</small>}
+            {(transfers || mp) && <>
+              <label>Nombre y apellido<input autoComplete="name" disabled={paying} maxLength={90} value={name} onChange={e => setName(e.target.value)} /></label>
+              <label>WhatsApp con código de área<input type="tel" autoComplete="tel" disabled={paying} maxLength={15} placeholder="5492634564130" value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g,""))} /></label>
+            </>}
+          </div>}
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
             <span>Subtotal</span>
             <strong>{formatCurrency(subtotal)}</strong>
@@ -93,25 +185,30 @@ export function CartDrawer() {
             <small>Pagando por transferencia: </small>
             <strong className="transfer">{formatCurrency(transferTotal)}</strong>
           </div>
-          {process.env.NEXT_PUBLIC_MERCADOPAGO_ENABLED === "true" ? <>
+          {transfers && items.length > 0 && <>
+            <p>Reservamos tus productos por 24 horas hábiles mientras se acredita la transferencia.</p>
+            <button className="button" disabled={paying} onClick={() => checkout(true)}>Comprar por transferencia</button>
+          </>}
+          {mp ? <>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
               <span>Total con Mercado Pago</span>
               <strong>{formatCurrency(subtotal)}</strong>
             </div>
             <p style={{ fontSize: 13 }}>Te llevamos a Mercado Pago para elegir cómo pagar y completar la compra. Después podrás volver al sitio para consultar el resultado.</p>
             <p style={{ fontSize: 13 }}>Pago de prueba · Envío o retiro a coordinar, sin costo de envío incluido.</p>
-            <button className="button" style={{ width: "100%", marginBottom: 10 }} disabled={paying || items.length === 0} aria-busy={paying} onClick={checkout}>
+            <button className="button" style={{ width: "100%", marginBottom: 10 }} disabled={paying || items.length === 0} aria-busy={paying} onClick={() => checkout()}>
               {paying ? "Redirigiendo a Mercado Pago…" : "Ir a Mercado Pago (prueba)"}
             </button>
-            {paymentError ? <p role="alert">{paymentError}</p> : null}
           </> : null}
-          <a className={`button${items.length === 0 ? " disabled" : ""}`} style={{ width: "100%", marginBottom: 10 }}
-            href={items.length > 0 ? checkoutUrl : undefined} target="_blank" rel="noreferrer" aria-disabled={items.length === 0}>
+          {paymentError && <p role="alert">{paymentError}</p>}
+          <a className={`button${items.length ? "" : " disabled"}`} style={{ width: "100%", marginBottom: 10 }}
+            href={items.length ? checkoutUrl : undefined} target="_blank" rel="noreferrer" aria-disabled={!items.length}>
             Consultar pedido por WhatsApp
           </a>
-          <button className="button-outline" style={{ width: "100%" }} onClick={clearCart}>
+          <button className="button-outline" style={{ width: "100%" }} disabled={paying} onClick={clearCart}>
             Vaciar carrito
           </button>
+        </div>
         </div>
       </aside>
     </>

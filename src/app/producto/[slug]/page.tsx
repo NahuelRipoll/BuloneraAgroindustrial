@@ -72,8 +72,8 @@ export default async function ProductPage({ params }: ProductProps) {
               </div>
 
               <div className="card" style={{ marginTop: 18 }}>
-                <h3><Truck size={18} /> Calcular envío</h3>
-                <p>Ingresá tu código postal al finalizar la compra o consultá por WhatsApp.</p>
+                <h3><Truck size={18} /> Envíos a todo el país</h3>
+                <p>Retiro gratis en el local. El envío se paga aparte y se coordina por WhatsApp con Andreani o Correo Argentino después de la compra.</p>
                 <a className="button-muted" href="https://wa.me/5492634564130">
                   <MessageCircle size={18} /> Consultar disponibilidad
                 </a>
