@@ -2,11 +2,12 @@
 
 import { MessageCircle, Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
+import { OrderWhatsApp } from "@/components/order-whatsapp";
 import { formatCurrency } from "@/lib/format";
 import { orderContact } from "@/lib/order-contact";
 import { useState, useRef, useEffect } from "react";
 
-type Receipt = {id:string; token:string; total:number; expires:string; account:string; message:string; shipping:boolean; payment:string; tracking?:string};
+type Receipt = {id:string; token:string; total:number; expires:string; account:string; products?:string[]; message?:string; shipping:boolean; payment:string; tracking?:string};
 const storageKey = "transfer-receipt";
 
 export function CartDrawer() {
@@ -51,9 +52,22 @@ export function CartDrawer() {
     if (!transfers || !isOpen) return;
     try {
       const stored = sessionStorage.getItem(storageKey);
-      if (stored) setReceipt(JSON.parse(stored));
+      if (stored) {
+        const saved: Receipt = JSON.parse(stored);
+        setReceipt(saved);
+        if (saved.payment === "pending") void checkReceipt(saved);
+      }
     } catch { /* El navegador puede bloquear el almacenamiento. */ }
   }, [isOpen,transfers]);
+
+  useEffect(() => {
+    if (!isOpen || receipt?.payment !== "pending") return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void checkReceipt(receipt);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [isOpen,receipt]);
 
   async function checkReceipt(order: Receipt) {
     setPaymentError("");
@@ -88,8 +102,8 @@ export function CartDrawer() {
       });
       const data = await response.json().catch(() => null);
       if (transfer && response.ok && data?.id) {
-        const message = ["Pedido " + data.id, shipping ? "Envío a coordinar." : "Retiro en el local", ...items.map(({product,quantity}) => quantity + " × " + product.name)].join("\n");
-        const reservation = { ...data, message, shipping, payment:"pending" };
+        const products = items.map(({product,quantity}) => quantity + " × " + product.name + " (" + product.sku + ")");
+        const reservation = { ...data, products, shipping, payment:"pending" };
         setReceipt(reservation);
         try { sessionStorage.setItem(storageKey, JSON.stringify(reservation)); } catch { /* Sigue visible en el carrito. */ }
         ref.current = "";
@@ -142,9 +156,10 @@ export function CartDrawer() {
             <p>Reserva de 24 horas hábiles. Vence el {new Date(receipt.expires).toLocaleString("es-AR", { timeZone: "America/Argentina/Mendoza" })} (hora argentina). Conservá estos datos. Una vez acreditado el pago coordinamos la entrega.</p>
           </> : <p>El plazo terminó. Consultá el estado antes de transferir.</p>)}
           {receipt.tracking && <p>Seguimiento · {receipt.tracking}</p>}
-          <a className="button" target="_blank" rel="noreferrer" href={"https://wa.me/5492634564130?text=" + encodeURIComponent(receipt.message)}>
-            {receipt.payment === "paid" ? receipt.shipping ? "Coordinar envío por WhatsApp" : "Coordinar retiro por WhatsApp" : "Consultar o enviar comprobante"}
-          </a>
+          {receipt.payment === "paid" || (receipt.payment === "pending" && Date.parse(receipt.expires) > Date.now()) ?
+            <OrderWhatsApp order={receipt.id} total={receipt.total} shipping={receipt.shipping} method="transferencia"
+              pending={receipt.payment === "pending"} products={receipt.products ?? receipt.message?.split("\n").slice(2) ?? []} />
+            : <a className="button-outline" target="_blank" rel="noreferrer" href={"https://wa.me/5492634564130?text=" + encodeURIComponent("Hola, quiero consultar por el pedido " + receipt.id)}>Consultar pedido por WhatsApp</a>}
           <button className="button-outline" onClick={() => checkReceipt(receipt)}>Consultar estado del pedido</button>
           <button className="button-outline" onClick={() => { setReceipt(undefined); sessionStorage.removeItem(storageKey); }}>Cerrar comprobante</button>
           {!items.length && paymentError && <p role="alert">{paymentError}</p>}

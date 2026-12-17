@@ -935,6 +935,17 @@ p {
 .cart-payment strong { font-variant-numeric: tabular-nums; }
 .cart-payment-note { font-size: 13px; color: #ccc; line-height: 1.45; margin: 12px 0; }
 .cart-buy { width: 100%; }
+.order-whatsapp { display: grid; gap: 8px; margin: 18px 0; max-width: 390px; }
+.order-whatsapp .button {
+  background: #117c46;
+  padding: 12px;
+  text-align: center;
+  line-height: 1.35;
+  font-size: 14px;
+  overflow-wrap: normal;
+}
+.order-whatsapp .button:hover { background: #0b6638; }
+.order-whatsapp small { color: #ccc; line-height: 1.5; }
 .cart-confirm {
   flex: none;
   padding: 12px 18px max(14px, env(safe-area-inset-bottom));

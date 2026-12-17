@@ -23,12 +23,18 @@ test('transferencia móvil reserva productos y coordina el envío una vez pagado
   await page.screenshot({path:testInfo.outputPath('carrito.png')});
   await page.getByText('Comprar por transferencia').click();
   await expect(page.getByText('alias.prueba')).toBeVisible();
+  const pendingLink = page.getByRole('link',{name:'Enviar comprobante por WhatsApp'});
+  const pendingText = new URL(await pendingLink.getAttribute('href')).searchParams.get('text');
+  expect(pendingText).toContain('comprobante');
+  expect(pendingText).not.toMatch(/Ya pagué|alias.prueba/);
   await expect(page.getByText(/Reserva de 24 horas hábiles. Vence el/)).toBeVisible();
   expect(calls[0].total).toBe(180);
   expect(calls[0].contact.mode).toBe('shipping');
   await page.getByText('Consultar estado del pedido').click();
   const link = page.getByText('Coordinar envío por WhatsApp');
   await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('target','_blank');
+  expect(decodeURIComponent(await link.getAttribute('href'))).toContain('Ya pagué mi compra por transferencia');
   expect(decodeURIComponent(await link.getAttribute('href'))).toContain('2 × Producto de prueba');
   expect(await link.getAttribute('href')).not.toContain(token);
 });
@@ -36,6 +42,29 @@ test('transferencia móvil reserva productos y coordina el envío una vez pagado
 const order = '11111111-1111-4111-8111-111111111111';
 const token = '22222222-2222-4222-8222-222222222222';
 const result = `/compra/resultado?order=${order}&token=${token}&payment_id=123`;
+
+for (const [mode,delivery] of [['pickup','retiro'],['shipping','envío']]) {
+  test('WhatsApp con pago confirmado para '+delivery,async ({page})=>{
+    await page.setViewportSize({width:375,height:667});
+    await setup(page, route=>route.fulfill({json:{status:'paid',live:true,mode,total:106640,products:['2 × Bulón & tuerca (A#12)']}}));
+    await page.goto(result);
+    const link = page.getByRole('link',{name:'Coordinar '+delivery+' por WhatsApp'});
+    await expect(link).toBeVisible();
+    const url = new URL(await link.getAttribute('href'));
+    expect(url.origin+url.pathname).toBe('https://wa.me/5492634564130');
+    const text = url.searchParams.get('text');
+    for (const part of [order,'Mercado Pago',delivery,'106.640','2 × Bulón & tuerca (A#12)']) expect(text).toContain(part);
+    expect(text).not.toContain(token);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  });
+}
+
+test('un pago pendiente no ofrece coordinar como pagado',async ({page})=>{
+  await setup(page, route=>route.fulfill({json:{status:'pending',live:true,mode:'pickup',total:200}}));
+  await page.goto(result+'&status=approved');
+  await expect(page.getByRole('status')).toContainText('esperando');
+  await expect(page.locator('a[href*="wa.me"]')).toHaveCount(0);
+});
 const cart = [{ product: { id: order, name: 'Producto de prueba', sku: '00123', price: 100, transferPrice: 90, stock: 5, image: '/imagenes/producto-sin-foto.svg', specs: {} }, quantity: 2 }];
 
 async function setup(page, respond) {

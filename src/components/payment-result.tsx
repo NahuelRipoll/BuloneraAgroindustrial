@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { OrderWhatsApp } from "@/components/order-whatsapp";
 
 export function PaymentResult() {
   const params = useSearchParams();
@@ -9,10 +10,11 @@ export function PaymentResult() {
   const token = params.get("token");
   const paymentId = params.get("payment_id") ?? params.get("collection_id");
   const [message, setMessage] = useState("Verificando el pago con Mercado Pago…");
-  const [coordination, setCoordination] = useState("");
+  const [coordination, setCoordination] = useState<{order:string; shipping:boolean; total:number; products:string[]; test:boolean}>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    setCoordination(undefined);
     if (!order || !token) { setMessage("Faltan los datos del pedido. Consultanos si necesitás ayuda."); return; }
     fetch("/api/checkout/status", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -20,7 +22,10 @@ export function PaymentResult() {
     }).then(async (response) => {
       const data = await response.json().catch(() => null);
       if (!response.ok || typeof data?.status !== "string") throw new Error(typeof data?.error === "string" ? data.error : "No pudimos verificar el pedido.");
-      setCoordination(data.status === "paid" && data.mode === "shipping" ? "https://wa.me/5492634564130?text=" + encodeURIComponent([(data.live ? "Pedido " : "Pedido de prueba ") + order, "Quiero coordinar el envío.", ...data.products].join("\n")) : "");
+      if (controller.signal.aborted) return;
+      if (data.status === "paid" && ["shipping","pickup"].includes(data.mode)) {
+        setCoordination({order, shipping:data.mode === "shipping", total:data.total, products:data.products ?? [], test:!data.live});
+      }
       if (data.live) {
         if (data.status === "paid") {
           try {
@@ -44,8 +49,8 @@ export function PaymentResult() {
   }, [order, token, paymentId, attempt]);
   return <div style={{ margin: "24px 0" }}>
     <p role="status">{message}</p>
-    {order ? <p>Pedido: <strong>{order}</strong></p> : null}
-    {coordination && <a className="button" href={coordination} target="_blank" rel="noreferrer">Coordinar envío por WhatsApp</a>}
+    {order ? <p style={{overflowWrap:"anywhere"}}>Pedido: <strong>{order}</strong></p> : null}
+    {coordination && coordination.order === order && <OrderWhatsApp {...coordination} method="Mercado Pago" />}
     {process.env.NEXT_PUBLIC_MP_PRODUCTION === "true" ? <p>El envío se coordina por WhatsApp y se abona aparte. El retiro en el local es gratuito.</p> : <p>Entorno de pruebas. El envío o retiro se coordina por WhatsApp; no se cobra envío en este checkout.</p>}
     <button className="button-outline" onClick={() => {
       setMessage("Verificando el pago con Mercado Pago…");
