@@ -1,5 +1,15 @@
 # Mercado Pago: pasos para retomar más tarde
 
+## Producción · 17 de diciembre de 2026
+
+El procedimiento de octubre que sigue es histórico. Producción usa Checkout Pro, con `MP_LIVE=true`, `MP_SELLER_DOCUMENT`, `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` y `APP_URL` en Vercel. El token de prueba usa otro nombre. Mantener el evento Pagos en la aplicación vendedora para `https://www.bagroindustrial.com/api/mercadopago/webhook`.
+
+El carrito consulta `GET /api/checkout` para comprobar el vendedor. Las reservas duran 30 minutos. Los cobros verificados se acreditan en el panel de pedidos. Revisar allí cualquier pago tardío, duplicado, devolución o disputa antes de entregar. Nunca volver a cobrar para resolver una incidencia.
+
+Para retirar el botón sin interrumpir confirmaciones pendientes, ocultarlo en el carrito y conservar las credenciales y el webhook hasta conciliar todos los pagos.
+
+## Archivo de pruebas
+
 Fecha de referencia: 30/10/2026.
 
 La web principal ya tiene las mejoras del catálogo. **Mercado Pago sigue deshabilitado en producción y debe continuar así.** Los siguientes pasos se hacen en el entorno de pruebas.

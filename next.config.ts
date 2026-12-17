@@ -11,9 +11,8 @@ const nextConfig: NextConfig = {
       search: allowQuery ? undefined : "",
     })),
   },
-  // Los cobros siguen en pruebas: master y Vercel Production siempre los ocultan.
   ...((process.env.VERCEL_ENV === "production" || process.env.VERCEL_GIT_COMMIT_REF === "master") ? {
-    env: { NEXT_PUBLIC_MERCADOPAGO_ENABLED: "false" },
+    env: { NEXT_PUBLIC_MERCADOPAGO_ENABLED: "false", NEXT_PUBLIC_MP_PRODUCTION: process.env.VERCEL_ENV === "production" ? "true" : "false" },
   } : {}),
 };
 

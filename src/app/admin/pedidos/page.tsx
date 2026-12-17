@@ -8,7 +8,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { formatCurrency } from "@/lib/format";
 
 type Order = {
-  id: string; total: number; expires_at: string; payment: string; delivery: string; tracking: string;
+  mp_seller:string|null; mp_payment:string|null; mp_issue:string|null; id: string; total: number; expires_at: string; payment: string; delivery: string; tracking: string;
   contact: {name:string; phone:string; mode:string};
   items: {sku:string; quantity:number; title:string}[];
 };
@@ -92,16 +92,17 @@ function Orders() {
       return <article key={o.id} className="card" style={{padding:18,marginBlock:16,overflowWrap:"anywhere"}}>
         <h3>{o.contact.name} · {formatCurrency(o.total)}</h3>
         <p>Pedido {o.id}</p>
-        <p>Transferencia · {labels[o.payment]} | {shipping ? "Envío a coordinar" : "Retiro en local"} · {o.payment === "paid" ? labels[o.delivery] : "—"} {o.tracking}</p>
+        {o.mp_issue && <p role="alert">Revisar en Mercado Pago antes de entregar · {o.mp_issue}</p>}
+        <p>{o.mp_seller ? "Mercado Pago " + (o.mp_payment ?? "") : "Transferencia"} · {labels[o.payment]} | {shipping ? "Envío a coordinar" : "Retiro en local"} · {o.payment === "paid" ? labels[o.delivery] : "—"} {o.tracking}</p>
         {o.items.map(i => <p key={i.sku}>{i.quantity} × {i.title} ({i.sku})</p>)}
         <a className="link" href={"https://wa.me/"+o.contact.phone+"?text="+encodeURIComponent(message)} target="_blank" rel="noreferrer">WhatsApp · {o.contact.phone}</a>
-        {o.payment === "pending" && <>
+        {o.payment === "pending" && !o.mp_seller && <>
           <p>Vence el {new Date(o.expires_at).toLocaleString("es-AR",{timeZone:"America/Argentina/Mendoza"})}</p>
           <button disabled={busy} className="button" onClick={() => update(o.id,"paid")}>Confirmar acreditación</button>
           <button disabled={busy} className="button-outline" onClick={() => update(o.id,"extend")}>Extender 24 h hábiles</button>
           <button disabled={busy} className="button-outline" onClick={() => update(o.id,"cancelled")}>Cancelar pedido</button>
         </>}
-        {o.payment === "paid" && o.delivery !== "delivered" && <button disabled={busy} className="button" onClick={() => update(o.id,next)}>Marcar como {labels[next].toLowerCase()}</button>}
+        {!o.mp_issue && o.payment === "paid" && o.delivery !== "delivered" && <button disabled={busy} className="button" onClick={() => update(o.id,next)}>Marcar como {labels[next].toLowerCase()}</button>}
       </article>;
     })}
     <button disabled={!page} onClick={() => setPage(page-1)}>Anterior</button> Página {page+1} <button disabled={orders.length<30} onClick={() => setPage(page+1)}>Siguiente</button>
@@ -109,6 +110,6 @@ function Orders() {
 }
 export default function Page() {
   return <main className="admin-page"><div className="container"><Link href="/admin">Volver al panel</Link>
-    <h1>Pedidos por transferencia</h1><AdminAuthGate><Orders /></AdminAuthGate>
+    <h1>Pedidos y entregas</h1><AdminAuthGate><Orders /></AdminAuthGate>
   </div></main>;
 }

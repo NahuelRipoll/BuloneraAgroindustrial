@@ -19,9 +19,13 @@ export function CartDrawer() {
   const ref = useRef("");
   const shipping = delivery === "shipping";
   const [transfers,setTransfers] = useState(false);
-  const mp = process.env.NEXT_PUBLIC_MERCADOPAGO_ENABLED === "true";
+  const live = process.env.NEXT_PUBLIC_MP_PRODUCTION === "true";
+  const [enabled,setEnabled] = useState(false);
+  const mp = live ? enabled : process.env.NEXT_PUBLIC_MERCADOPAGO_ENABLED === "true";
   const { items, isOpen, closeCart, updateQuantity, removeItem, subtotal, transferTotal, clearCart } = useCart();
-
+  useEffect(() => {
+    if (live && isOpen) fetch("/api/checkout",{cache:"no-store"}).then(r=>r.json()).then(data=>setEnabled(data.enabled===true)).catch(()=>setEnabled(false));
+  },[live,isOpen]);
   useEffect(() => {
     if (!isOpen || process.env.NEXT_PUBLIC_TRANSFERS_ENABLED !== "true") return;
     const controller = new AbortController();
@@ -57,7 +61,7 @@ export function CartDrawer() {
 
   async function checkout(transfer = false) {
     const contact = orderContact({ name, phone: phone.length === 10 ? "549"+phone : phone, mode: delivery });
-    if (!contact && (transfer || shipping || name || phone)) {
+    if (!contact && (live || transfer || shipping || name || phone)) {
       setPaymentError("Ingresá tu nombre y WhatsApp con código de país y área (10 a 15 dígitos).");
       return;
     }
@@ -68,7 +72,7 @@ export function CartDrawer() {
       if (transfer && !ref.current) ref.current = crypto.randomUUID();
       const response = await fetch(transfer ? "/api/checkout/transfer" : "/api/checkout", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(contact ? { contact } : {}), ...(transfer ? { ref: ref.current, total: transferTotal } : {}), items: items.map(({ product, quantity }) => ({ id: product.id, sku: product.sku, quantity })) }),
+        body: JSON.stringify({ ...(contact ? { contact } : {}), ...(transfer ? { ref: ref.current, total: transferTotal } : live ? {total:subtotal} : {}), items: items.map(({ product, quantity }) => ({ id: product.id, sku: product.sku, quantity })) }),
       });
       const data = await response.json().catch(() => null);
       if (transfer && response.ok && data?.id) {
@@ -82,6 +86,9 @@ export function CartDrawer() {
         return;
       }
       if (!response.ok || typeof data?.url !== "string") throw new Error(typeof data?.error === "string" ? data.error : "No pudimos iniciar el pago.");
+      if (live && data.order) {
+        try { sessionStorage.setItem("mp-checkout",JSON.stringify({order:data.order,cart:localStorage.getItem("bulonera-cart")})); } catch {}
+      }
       window.location.assign(data.url);
     } catch (error) {
       setPaymentError(error instanceof Error ? error.message : "No pudimos iniciar el pago.");
@@ -195,9 +202,9 @@ export function CartDrawer() {
               <strong>{formatCurrency(subtotal)}</strong>
             </div>
             <p style={{ fontSize: 13 }}>Te llevamos a Mercado Pago para elegir cómo pagar y completar la compra. Después podrás volver al sitio para consultar el resultado.</p>
-            <p style={{ fontSize: 13 }}>Pago de prueba · Envío o retiro a coordinar, sin costo de envío incluido.</p>
+            <p style={{ fontSize: 13 }}>{live ? "Reservamos tus productos por 30 minutos para completar el pago." : "Pago de prueba · Envío o retiro a coordinar, sin costo de envío incluido."}</p>
             <button className="button" style={{ width: "100%", marginBottom: 10 }} disabled={paying || items.length === 0} aria-busy={paying} onClick={() => checkout()}>
-              {paying ? "Redirigiendo a Mercado Pago…" : "Ir a Mercado Pago (prueba)"}
+              {paying ? "Redirigiendo a Mercado Pago…" : live ? "Pagar con Mercado Pago" : "Ir a Mercado Pago (prueba)"}
             </button>
           </> : null}
           {paymentError && <p role="alert">{paymentError}</p>}

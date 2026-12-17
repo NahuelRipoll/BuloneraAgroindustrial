@@ -13,7 +13,7 @@ export default function AdminPage() {
       <section className="admin-dashboard-grid">
         {process.env.NEXT_PUBLIC_TRANSFERS_ENABLED === "true" && <Link className="admin-module-card" href="/admin/pedidos">
           <div className="admin-module-icon"><CreditCard size={30} /></div>
-          <div><h2>Pedidos y entregas</h2><p>Confirmá transferencias, gestioná reservas y coordiná los envíos.</p></div>
+          <div><h2>Pedidos y entregas</h2><p>Revisá Mercado Pago, confirmá transferencias y coordiná entregas.</p></div>
           <ChevronRight className="admin-module-arrow" />
         </Link>}
         <Link className="admin-module-card" href="/admin/respaldos">

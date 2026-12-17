@@ -20,7 +20,24 @@ export function PaymentResult() {
     }).then(async (response) => {
       const data = await response.json().catch(() => null);
       if (!response.ok || typeof data?.status !== "string") throw new Error(typeof data?.error === "string" ? data.error : "No pudimos verificar el pedido.");
-      setCoordination(data.status === "paid" && data.mode === "shipping" ? "https://wa.me/5492634564130?text=" + encodeURIComponent(["Pedido de prueba " + order, "Quiero coordinar el envío.", ...data.products].join("\n")) : "");
+      setCoordination(data.status === "paid" && data.mode === "shipping" ? "https://wa.me/5492634564130?text=" + encodeURIComponent([(data.live ? "Pedido " : "Pedido de prueba ") + order, "Quiero coordinar el envío.", ...data.products].join("\n")) : "");
+      if (data.live) {
+        if (data.status === "paid") {
+          try {
+            const snapshot = JSON.parse(sessionStorage.getItem("mp-checkout") || "null");
+            if (snapshot?.order === order && snapshot.cart === localStorage.getItem("bulonera-cart")) {
+              localStorage.removeItem("bulonera-cart");
+              sessionStorage.removeItem("mp-checkout");
+            }
+          } catch {}
+          setMessage("¡Gracias por tu compra! Mercado Pago confirmó el pago.");
+        } else if (data.status === "review" || data.status === "expired") {
+          setMessage("Necesitamos revisar el pedido. Si abonaste, no vuelvas a pagar. Contactanos con el número de pedido.");
+        } else if (["rejected","cancelled"].includes(data.status)) {
+          setMessage("El pago no se completó. La reserva se libera a los 30 minutos de iniciar la compra.");
+        } else setMessage("Estamos esperando la confirmación de Mercado Pago. Consultá el estado antes de volver a pagar.");
+        return;
+      }
       setMessage(data.status === "paid" ? "Pago de prueba confirmado. Tu pedido quedó registrado." : ["rejected", "cancelled"].includes(data.status) ? "El pago no se completó. Podés volver a intentarlo desde el carrito." : "Tu pago todavía está pendiente de confirmación. Podés volver a consultar en unos instantes.");
     }).catch((error) => { if (!controller.signal.aborted) setMessage(error.message || "No pudimos verificar el pago."); });
     return () => controller.abort();
@@ -29,7 +46,7 @@ export function PaymentResult() {
     <p role="status">{message}</p>
     {order ? <p>Pedido: <strong>{order}</strong></p> : null}
     {coordination && <a className="button" href={coordination} target="_blank" rel="noreferrer">Coordinar envío por WhatsApp</a>}
-    <p>Entorno de pruebas. El envío o retiro se coordina por WhatsApp; no se cobra envío en este checkout.</p>
+    {process.env.NEXT_PUBLIC_MP_PRODUCTION === "true" ? <p>El envío se coordina por WhatsApp y se abona aparte. El retiro en el local es gratuito.</p> : <p>Entorno de pruebas. El envío o retiro se coordina por WhatsApp; no se cobra envío en este checkout.</p>}
     <button className="button-outline" onClick={() => {
       setMessage("Verificando el pago con Mercado Pago…");
       setAttempt((value) => value + 1);
