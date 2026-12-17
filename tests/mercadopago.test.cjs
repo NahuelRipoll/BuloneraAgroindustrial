@@ -18,7 +18,7 @@ function load(payment = {}, { buyerId, seller = {}, rpcError = null, apiFails = 
   if (buyerId) context.process.env.MERCADOPAGO_TEST_BUYER_ID = buyerId;
   const code = stripTypeScriptTypes(readFileSync('src/lib/mercadopago.ts', 'utf8'))
     .replace(/import \{([^}]+)\} from "([^"]+)";/g, 'const {$1} = require("$2");')
-    .replace(/export /g, '') + '\nObject.assign(exports, {paymentConfig, mercadoPago, validSignature, confirmPayment});';
+    .replace(/export /g, '') + '\nObject.assign(exports, {paymentConfig, mercadoPago, validSignature, confirmPayment,liveSeller});';
   vm.runInNewContext(code, context);
   return { api: context.exports, calls, env: context.process.env };
 }
@@ -118,12 +118,27 @@ test('pagos apagados por defecto y configuración HTTPS obligatoria', () => {
 test('producción solo confirma pagos reales con el procedimiento de producción', async () => {
   const payment = {id:123,live_mode:true,status:'approved',external_reference:'order',transaction_amount:100,currency_id:'ARS',collector_id:456};
   const {api,env,calls} = load(payment);
-  Object.assign(env,{VERCEL_ENV:'production',MP_LIVE:'true',MP_SELLER_DOCUMENT:'123',MERCADO_PAGO_ACCESS_TOKEN:'APP_USR-example',APP_URL:'https://www.bagroindustrial.com'});
+  Object.assign(env,{VERCEL_ENV:'production',MP_LIVE:'true',MP_SELLER_ID:'456',MP_SELLER_DOCUMENT:'123',MERCADO_PAGO_ACCESS_TOKEN:'APP_USR-example',APP_URL:'https://www.bagroindustrial.com'});
   assert.equal(await api.confirmPayment('123','order'),'approved');
   assert.equal(calls[0][0],'record_live_mp_payment');
   payment.live_mode=false;
   await assert.rejects(api.confirmPayment('123','order'));
   assert.equal(calls.length,1);
+});
+
+test('el vendedor real debe coincidir con la cuenta y cualquier CUIT completo informado',async()=>{
+  const seller={id:456};
+  const {api,env}=load({},{seller});
+  env.MP_SELLER_ID='456';
+  env.MP_SELLER_DOCUMENT='12345678910';
+  assert.equal((await api.liveSeller('token')).id,456);
+  seller.id=123;
+  await assert.rejects(api.liveSeller('token'),/seller_id/);
+  seller.id=456;
+  seller.identification={number:'99999999999'};
+  await assert.rejects(api.liveSeller('token'),/seller_document/);
+  seller.tags=['test_user'];
+  await assert.rejects(api.liveSeller('token'),/seller_test/);
 });
 
 test('producción y master bloquean pagos aunque la bandera esté habilitada', () => {

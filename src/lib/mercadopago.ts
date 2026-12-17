@@ -16,9 +16,13 @@ export function paymentConfig() {
 
 export async function liveSeller(token: string) {
   const seller = await mercadoPago<{id:number; tags?:string[]; identification?:{number?:string}}>(token,"/users/me");
-  if (!Number.isSafeInteger(seller.id) || seller.tags?.includes("test_user") ||
-      String(seller.identification?.number ?? "").replace(/\D/g,"") !== process.env.MP_SELLER_DOCUMENT)
-    throw new Error("No se pudo verificar el titular de Mercado Pago");
+  const document = String(seller.identification?.number ?? "").replace(/\D/g,"");
+  if (seller.tags?.includes("test_user")) throw new Error("seller_test");
+  if (!Number.isSafeInteger(seller.id) || String(seller.id) !== process.env.MP_SELLER_ID)
+    throw new Error("seller_id");
+  // El endpoint puede omitir o enmascarar el documento. Si devuelve un CUIT completo debe coincidir.
+  if (document.length === 11 && document !== process.env.MP_SELLER_DOCUMENT)
+    throw new Error("seller_document");
   return seller;
 }
 
@@ -50,7 +54,7 @@ export async function confirmPayment(paymentId: string, expectedOrderId?: string
   // Checkout Pro puede devolver live_mode=true con cuentas de prueba.
   // Admitirlo únicamente con vendedor test_user y el comprador de prueba configurado.
   if (live) {
-    if (payment.live_mode !== true || String(payment.id) !== paymentId) throw new Error("Pago inválido en producción");
+    if (payment.live_mode !== true || String(payment.id) !== paymentId || String(payment.collector_id) !== process.env.MP_SELLER_ID) throw new Error("Pago inválido en producción");
   } else if (payment.live_mode !== false) {
     const buyerId = process.env.MERCADOPAGO_TEST_BUYER_ID;
     if (!buyerId || !/^\d+$/.test(buyerId) || String(payment.payer?.id) !== buyerId) throw new Error("Se rechazó un pago real o no verificable en el entorno de pruebas");

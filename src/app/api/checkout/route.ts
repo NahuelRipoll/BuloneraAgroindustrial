@@ -12,7 +12,7 @@ export async function GET() {
     if (live) await liveSeller(token);
     return NextResponse.json({enabled:live},{headers:{"Cache-Control":"no-store"}});
   } catch (error) {
-    const reason = error instanceof Error && error.message.includes("titular") ? "seller" :
+    const reason = error instanceof Error && error.message.startsWith("seller_") ? error.message :
       error instanceof Error && error.message.startsWith("Mercado Pago respondió") ? "provider" : "configuration";
     return NextResponse.json({enabled:false,reason},{headers:{"Cache-Control":"no-store"}});
   }
