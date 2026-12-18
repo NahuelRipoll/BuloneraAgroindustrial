@@ -48,10 +48,13 @@ test("reservas, calendario, acreditación y despacho", async t => {
   assert.equal(await scalar("payment from transfer_orders"),"expired");
   await db.exec(sql("20261217213051_live_mp_orders"));
   await db.exec(sql("20261217215313_resume_mp_checkout"));
+  await db.exec(sql("20261218123537_order_numbers_payment_details"));
+  assert.equal(await scalar("order_number from transfer_orders"),10001);
   const mp = reserve.replace("reserve_transfer","reserve_live_mp").replace(",180)",",200,'456',gen_random_uuid())");
   const confirm = `record_live_mp_payment('${ref}','123',200,'ARS','456','approved')`;
   await db.exec("delete from transfer_orders");
   await scalar(mp);
+  assert.equal(await scalar("order_number from transfer_orders"),10002);
   assert.equal(await stock(),1);
   const other = '44444444-4444-4444-8444-444444444444';
   await assert.rejects(scalar(mp.replace(ref,other)),/Reserva pendiente/);
@@ -65,8 +68,11 @@ test("reservas, calendario, acreditación y despacho", async t => {
   await assert.rejects(manage("paid"));
   await assert.rejects(scalar(confirm.replace("200","199")));
   await assert.rejects(scalar(confirm.replace("456","457")));
-  await scalar(confirm);
-  await scalar(confirm);
+  const details = confirm.replace("record_live_mp_payment","record_live_mp_details").replace(")",", 'Visa Crédito •••• 4553', 3)");
+  await scalar(details);
+  await scalar(details);
+  assert.equal(await scalar("mp_method from transfer_orders"),"Visa Crédito •••• 4553");
+  assert.equal(await scalar("mp_installments from transfer_orders"),3);
   assert.equal(await scalar("payment from transfer_orders"),"paid");
   await manage("preparing");
   await scalar(confirm.replace("approved","refunded"));
@@ -76,7 +82,8 @@ test("reservas, calendario, acreditación y despacho", async t => {
   await scalar(mp);
   await db.exec("update transfer_orders set expires_at=now(); select expire_transfers()");
   assert.equal(await stock(),3);
-  await scalar(confirm);
+  await scalar(details);
+  assert.equal(await scalar("mp_method from transfer_orders"),null);
   assert.match(await scalar("mp_issue from transfer_orders"),/tardío/);
   await assert.rejects(manage("preparing"));
 });

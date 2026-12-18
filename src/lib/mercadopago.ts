@@ -74,9 +74,35 @@ export function validSignature(id: string, requestId: string, signature: string,
 
 export type Payment = { id: number; status: string; external_reference: string; transaction_amount: number; currency_id: string; live_mode: boolean; collector_id: number; payer?: { id?: number | string } };
 
+type PaymentDetails = {
+  payment_method_id?: string;
+  payment_type_id?: string;
+  card?: {last_four_digits?: string};
+  installments?: number;
+};
+
+function paymentDetails(payment: PaymentDetails) {
+  const type = payment.payment_type_id;
+  if (type === "account_money") return {p_method:"Dinero en cuenta Mercado Pago", p_installments:null};
+  if (type !== "credit_card" && type !== "debit_card" && type !== "prepaid_card") return null;
+  const brands = new Map([
+    ["visa","Visa"], ["debvisa","Visa"], ["master","Mastercard"], ["debmaster","Mastercard"],
+    ["mastercard","Mastercard"], ["amex","American Express"], ["naranja","Naranja"],
+    ["maestro","Maestro"], ["cabal","Cabal"], ["debcabal","Cabal"], ["diners","Diners"]
+  ]);
+  const brand = brands.get(payment.payment_method_id ?? "");
+  const digits = payment.card?.last_four_digits;
+  const kind = type === "credit_card" ? "Crédito" : type === "debit_card" ? "Débito" : "Prepaga";
+  const count = payment.installments;
+  return {
+    p_method: brand && typeof digits === "string" && /^\d{4}$/.test(digits) ? brand + " " + kind + " •••• " + digits : null,
+    p_installments: count && Number.isInteger(count) && count > 1 && count <= 999 ? count : null,
+  };
+}
+
 export async function confirmPayment(paymentId: string, expectedOrderId?: string) {
   const { token, db, live } = paymentConfig();
-  const payment = await mercadoPago<Payment>(token, `/v1/payments/${encodeURIComponent(paymentId)}`);
+  const payment = await mercadoPago<Payment & PaymentDetails>(token, `/v1/payments/${encodeURIComponent(paymentId)}`);
   if (expectedOrderId && payment.external_reference !== expectedOrderId) throw new Error("El pago no corresponde al pedido");
   // Checkout Pro puede devolver live_mode=true con cuentas de prueba.
   // Admitirlo únicamente con vendedor test_user y el comprador de prueba configurado.
@@ -95,7 +121,9 @@ export async function confirmPayment(paymentId: string, expectedOrderId?: string
       || payment.currency_id !== "ARS" || !Number.isSafeInteger(payment.collector_id) || payment.collector_id <= 0) {
     throw new Error("Datos de pago inválidos");
   }
-  const { error } = await db.rpc(live ? "record_live_mp_payment" : "confirm_test_mercadopago_payment", {
+  const details = live && payment.status === "approved" ? paymentDetails(payment) : null;
+  const { error } = await db.rpc(details ? "record_live_mp_details" : live ? "record_live_mp_payment" : "confirm_test_mercadopago_payment", {
+    ...details,
     ...(live ? {p_status:payment.status} : {}),
     p_order_id: payment.external_reference,
     p_payment_id: String(payment.id),

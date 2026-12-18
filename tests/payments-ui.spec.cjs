@@ -9,7 +9,7 @@ test('transferencia móvil reserva productos y coordina el envío una vez pagado
     if (route.request().method() === 'GET') return route.fulfill({json:{enabled:true}});
     const body = route.request().postDataJSON();
     calls.push(body);
-    return route.fulfill({json:body.token ? {payment:'paid'} : {id:order,token,total:180,expires:new Date(Date.now()+86400000).toISOString(),account:'alias.prueba'}});
+    return route.fulfill({json:body.token ? {payment:'paid'} : {id:order,order_number:10001,token,total:180,expires:new Date(Date.now()+86400000).toISOString(),account:'alias.prueba'}});
   });
   await page.goto('/tienda');
   await page.getByRole('button',{name:/Carrito/}).first().click();
@@ -26,6 +26,8 @@ test('transferencia móvil reserva productos y coordina el envío una vez pagado
   const pendingLink = page.getByRole('link',{name:'Enviar comprobante por WhatsApp'});
   const pendingText = new URL(await pendingLink.getAttribute('href')).searchParams.get('text');
   expect(pendingText).toContain('comprobante');
+  expect(pendingText).toContain('Pedido #10001');
+  expect(pendingText).toContain('*Método de pago:* Transferencia bancaria');
   expect(pendingText).not.toMatch(/Ya pagué|alias.prueba/);
   await expect(page.getByText(/Reserva de 24 horas hábiles. Vence el/)).toBeVisible();
   expect(calls[0].total).toBe(180);
@@ -34,7 +36,7 @@ test('transferencia móvil reserva productos y coordina el envío una vez pagado
   const link = page.getByText('Coordinar envío por WhatsApp');
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute('target','_blank');
-  expect(decodeURIComponent(await link.getAttribute('href'))).toContain('Ya pagué mi compra por transferencia');
+  expect(decodeURIComponent(await link.getAttribute('href'))).toContain('Pedido #10001');
   expect(decodeURIComponent(await link.getAttribute('href'))).toContain('2 × Producto de prueba');
   expect(await link.getAttribute('href')).not.toContain(token);
 });
@@ -71,15 +73,18 @@ for (const action of ['cancel','resume']) {
 for (const [mode,delivery] of [['pickup','retiro'],['shipping','envío']]) {
   test('WhatsApp con pago confirmado para '+delivery,async ({page})=>{
     await page.setViewportSize({width:375,height:667});
-    await setup(page, route=>route.fulfill({json:{status:'paid',live:true,mode,total:106640,products:['2 × Bulón & tuerca (A#12)']}}));
+    await setup(page, route=>route.fulfill({json:{status:'paid',live:true,order_number:10002,...(mode==='pickup'?{method:'Visa Crédito •••• 4553',installments:3}:{}),mode,total:106640,products:['2 × Bulón & tuerca (A#12)']}}));
     await page.goto(result);
     const link = page.getByRole('link',{name:'Coordinar '+delivery+' por WhatsApp'});
     await expect(link).toBeVisible();
     const url = new URL(await link.getAttribute('href'));
     expect(url.origin+url.pathname).toBe('https://wa.me/5492634564130');
     const text = url.searchParams.get('text');
-    for (const part of [order,'Mercado Pago',delivery,'106.640','2 × Bulón & tuerca (A#12)']) expect(text).toContain(part);
+    for (const part of ['Pedido #10002',mode==='pickup'?'Visa Crédito •••• 4553':'Mercado Pago',delivery,'106.640','2 × Bulón & tuerca (A#12)']) expect(text).toContain(part);
     expect(text).not.toContain(token);
+    expect(text).not.toContain(order);
+    expect(text.includes('*Cuotas:* 3')).toBe(mode==='pickup');
+    await expect(page.getByText('Pedido #10002')).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   });
 }

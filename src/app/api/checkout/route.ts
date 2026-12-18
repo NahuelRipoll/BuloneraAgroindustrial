@@ -55,6 +55,7 @@ export async function POST(request: Request) {
     const total = Math.round(items.reduce((sum, item) => sum + item.unit_price * item.quantity, 0) * 100) / 100;
     const id = randomUUID();
     const statusToken = randomUUID();
+    let orderNumber: number | undefined;
     const start = Date.now();
     if (live) {
       if (total !== body.total) return NextResponse.json({error:"El precio cambió. Actualizá el carrito."},{status:409});
@@ -85,11 +86,12 @@ export async function POST(request: Request) {
     if (redirect.protocol !== "https:" || !(redirect.hostname === "mercadopago.com.ar" || redirect.hostname.endsWith(".mercadopago.com.ar"))) throw new Error("URL de pago inválida");
     if (live) {
       if (!preference.id) throw new Error("Falta la preferencia");
-      const {error} = await db.from("transfer_orders").update({mp_preference:preference.id,mp_url:redirect.href})
-        .eq("id",id).eq("payment","pending").select("id").single();
+      const {data: saved,error} = await db.from("transfer_orders").update({mp_preference:preference.id,mp_url:redirect.href})
+        .eq("id",id).eq("payment","pending").select("id,order_number").single();
+      orderNumber = saved?.order_number;
       if (error) throw new Error("No se pudo guardar la preferencia");
     }
-    return NextResponse.json({ url: redirect.href, ...(live ? {order:id,token:statusToken,expires:start+1800000} : {}) }, {headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({ url: redirect.href, ...(live ? {order:id,order_number:orderNumber,token:statusToken,expires:start+1800000} : {}) }, {headers:{"Cache-Control":"no-store"}});
   } catch (error) {
     if (abortReservation) await Promise.resolve(abortReservation()).catch(()=>null);
     console.error("Checkout:", error instanceof Error ? error.message : "Error inesperado");

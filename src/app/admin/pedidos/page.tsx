@@ -7,7 +7,10 @@ import { AdminAuthGate } from "@/components/admin-auth-gate";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { formatCurrency } from "@/lib/format";
 
+import { orderLabel, paymentLines } from "@/lib/order-display";
+
 type Order = {
+  order_number:number; mp_method:string|null; mp_installments:number|null;
   mp_seller:string|null; mp_payment:string|null; mp_issue:string|null; id: string; total: number; expires_at: string; payment: string; delivery: string; tracking: string;
   contact: {name:string; phone:string; mode:string};
   items: {sku:string; quantity:number; title:string}[];
@@ -88,12 +91,14 @@ function Orders() {
     {orders.map(o => {
       const shipping = o.contact.mode === "shipping";
       const next = o.delivery === "pending" ? "preparing" : o.delivery === "preparing" ? shipping ? "shipped" : "ready" : "delivered";
-      const message = ["Pedido " + o.id, o.payment !== "paid" ? labels[o.payment] : shipping ? "Coordinemos el envío." : "Coordinemos el retiro.", ...o.items.map(i => i.quantity+" × "+i.title),o.tracking].join("\n");
+      const label = orderLabel(o.id,o.order_number);
+      const method = o.mp_seller ? o.mp_method || "Mercado Pago" : "Transferencia bancaria";
+      const message = ["📦 *Pedido " + label + "*", ...paymentLines(method,o.mp_installments), "💰 *Total de productos:* " + formatCurrency(o.total), o.payment !== "paid" ? labels[o.payment] : shipping ? "Coordinemos el envío." : "Coordinemos el retiro.", ...o.items.map(i => i.quantity+" × "+i.title),o.tracking].join("\n");
       return <article key={o.id} className="card" style={{padding:18,marginBlock:16,overflowWrap:"anywhere"}}>
         <h3>{o.contact.name} · {formatCurrency(o.total)}</h3>
-        <p>Pedido {o.id}</p>
+        <p>Pedido {label}</p>
         {o.mp_issue && <p role="alert">Revisar en Mercado Pago antes de entregar · {o.mp_issue}</p>}
-        <p>{o.mp_seller ? "Mercado Pago " + (o.mp_payment ?? "") : "Transferencia"} · {labels[o.payment]} | {shipping ? "Envío a coordinar" : "Retiro en local"} · {o.payment === "paid" ? labels[o.delivery] : "—"} {o.tracking}</p>
+        <p>{method}{o.mp_installments && o.mp_installments > 1 ? " · " + o.mp_installments + " cuotas" : ""}{o.mp_payment && " · Pago MP " + o.mp_payment} · {labels[o.payment]} | {shipping ? "Envío a coordinar" : "Retiro en local"} · {o.payment === "paid" ? labels[o.delivery] : "—"} {o.tracking}</p>
         {o.items.map(i => <p key={i.sku}>{i.quantity} × {i.title} ({i.sku})</p>)}
         <a className="link" href={"https://wa.me/"+o.contact.phone+"?text="+encodeURIComponent(message)} target="_blank" rel="noreferrer">WhatsApp · {o.contact.phone}</a>
         {o.payment === "pending" && !o.mp_seller && <>

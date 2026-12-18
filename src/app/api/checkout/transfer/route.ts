@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   try { body = JSON.parse(raw); } catch { return fail("Pedido inválido.",400); }
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   if (body?.token && uuid.test(body.token) && uuid.test(body.ref)) {
-    const {data} = await db.from("transfer_orders").select("payment,delivery,tracking,expires_at").eq("id",body.ref).eq("status_token",body.token).maybeSingle();
+    const {data} = await db.from("transfer_orders").select("order_number,payment,delivery,tracking,expires_at").eq("id",body.ref).eq("status_token",body.token).maybeSingle();
     return data ? Response.json(data,{ headers: { "Cache-Control":"no-store" } }) : fail("No pudimos verificar el pedido.",404);
   }
   const buyer = orderContact(body?.contact);
@@ -51,9 +51,9 @@ export async function POST(request: Request) {
   const { data, error } = await db.rpc("reserve_transfer", {
     ref: body.ref, buyer: {...buyer,source}, expected: body.total,
     lines: lines.map(({id, sku, quantity}) => ({id, sku, quantity})),
-  }).single<{id:string; total:number; expires_at:string; status_token:string}>();
+  }).single<{order_number:number;id:string; total:number; expires_at:string; status_token:string}>();
   if (error?.message === "Límite temporal") return fail("Demasiadas reservas. Consultanos por WhatsApp.",429);
   if (error || !data) return fail(error?.message === "Reserva pendiente" ?
     "Ya tenés una reserva pendiente. Consultanos por WhatsApp." : "No pudimos reservar. Revisá los precios y el stock o consultanos.", 409);
-  return Response.json({ id: data.id, token:data.status_token, total: data.total, expires: data.expires_at, account }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ order_number:data.order_number, id: data.id, token:data.status_token, total: data.total, expires: data.expires_at, account }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -7,8 +7,9 @@ import { activeOrders, PendingCheckout, sameCart, saveOrder, type Pending } from
 import { formatCurrency } from "@/lib/format";
 import { orderContact } from "@/lib/order-contact";
 import { useState, useRef, useEffect } from "react";
+import { orderLabel } from "@/lib/order-display";
 
-type Receipt = {id:string; token:string; total:number; expires:string; account:string; products?:string[]; message?:string; shipping:boolean; payment:string; tracking?:string};
+type Receipt = {order_number?:number;id:string; token:string; total:number; expires:string; account:string; products?:string[]; message?:string; shipping:boolean; payment:string; tracking?:string};
 const storageKey = "transfer-receipt";
 
 export function CartDrawer() {
@@ -66,7 +67,7 @@ export function CartDrawer() {
       if (stored) {
         const saved: Receipt = JSON.parse(stored);
         setReceipt(saved);
-        if (saved.payment === "pending") void checkReceipt(saved);
+        if (!saved.order_number || saved.payment === "pending") void checkReceipt(saved);
       }
     } catch { /* El navegador puede bloquear el almacenamiento. */ }
   }, [isOpen,transfers]);
@@ -89,7 +90,7 @@ export function CartDrawer() {
       });
       if (!result.ok) throw new Error();
       const data = await result.json();
-      const updated = {...order, payment:data.payment, tracking:data.tracking, expires:data.expires_at};
+      const updated = {...order, order_number:data.order_number ?? order.order_number, payment:data.payment, tracking:data.tracking, expires:data.expires_at};
       setReceipt(current => current?.id === order.id ? updated : current);
       if (JSON.parse(sessionStorage.getItem(storageKey) || "null")?.id === order.id)
         sessionStorage.setItem(storageKey, JSON.stringify(updated));
@@ -124,7 +125,7 @@ export function CartDrawer() {
       }
       if (!response.ok || typeof data?.url !== "string") throw new Error(typeof data?.error === "string" ? data.error : "No pudimos iniciar el pago.");
       if (live && data.order) {
-        setReservations(saveOrder(data.order,{order:data.order,token:data.token,expires:data.expires,total:subtotal,mode:delivery,lines}));
+        setReservations(saveOrder(data.order,{order:data.order,order_number:data.order_number,token:data.token,expires:data.expires,total:subtotal,mode:delivery,lines}));
         try { sessionStorage.setItem("mp-checkout",JSON.stringify({order:data.order,cart:localStorage.getItem("bulonera-cart")})); } catch {}
       }
       window.location.assign(data.url);
@@ -173,7 +174,7 @@ export function CartDrawer() {
         </div>}
         {receipt && <section className="card" style={{padding:18, overflowWrap:"anywhere"}} role="status">
           <h3>{receipt.payment === "paid" ? "¡Gracias por tu compra! Pago confirmado" : receipt.payment === "pending" ? "Reserva pendiente de transferencia" : "Reserva vencida o cancelada"}</h3>
-          <p>Pedido {receipt.id}</p>
+          <p>Pedido {orderLabel(receipt.id, receipt.order_number)}</p>
           {receipt.payment === "pending" && (Date.parse(receipt.expires) > Date.now() ? <>
             <p>Transferí {formatCurrency(receipt.total)} por los productos. Verificá el titular antes de confirmar.</p>
             {receipt.account.split(" · ").map((part,index) => <div key={index}><strong>{part}</strong></div>)}
@@ -181,7 +182,7 @@ export function CartDrawer() {
           </> : <p>El plazo terminó. Consultá el estado antes de transferir.</p>)}
           {receipt.tracking && <p>Seguimiento · {receipt.tracking}</p>}
           {receipt.payment === "paid" || (receipt.payment === "pending" && Date.parse(receipt.expires) > Date.now()) ?
-            <OrderWhatsApp order={receipt.id} total={receipt.total} shipping={receipt.shipping} method="transferencia"
+            <OrderWhatsApp order={orderLabel(receipt.id, receipt.order_number)} total={receipt.total} shipping={receipt.shipping} method="Transferencia bancaria"
               pending={receipt.payment === "pending"} products={receipt.products ?? receipt.message?.split("\n").slice(2) ?? []} />
             : <a className="button-outline" target="_blank" rel="noreferrer" href={"https://wa.me/5492634564130?text=" + encodeURIComponent("Hola, quiero consultar por el pedido " + receipt.id)}>Consultar pedido por WhatsApp</a>}
           <button className="button-outline" onClick={() => checkReceipt(receipt)}>Consultar estado del pedido</button>

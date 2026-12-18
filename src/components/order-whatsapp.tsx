@@ -1,24 +1,28 @@
 import { MessageCircle } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
+import { paymentLines } from "@/lib/order-display";
 
 type Props = {
   order: string;
   products: string[];
   total: number;
   shipping: boolean;
-  method: "Mercado Pago" | "transferencia";
+  method: string;
+  installments?: number;
   pending?: boolean;
   test?: boolean;
 };
 
-export function OrderWhatsApp({ order, products, total, shipping, method, pending, test }: Props) {
+export function OrderWhatsApp({ order, products, total, shipping, method, installments, pending, test }: Props) {
   const delivery = shipping ? "envío" : "retiro";
   const message = [
     test ? "PRUEBA · No despachar" : "",
     pending ? "¡Hola! Quiero enviar el comprobante de mi transferencia." :
-      "¡Hola! Ya pagué mi compra por " + method + " y quiero coordinar el " + delivery + ".",
-    "Pedido: " + order,
-    "Total de productos: " + formatCurrency(total),
+      "¡Hola! Ya realicé mi compra y quiero coordinar el " + delivery + ".",
+    "\n📦 *Pedido " + order + "*",
+    ...paymentLines(method, installments),
+    "💰 *Total de productos:* " + formatCurrency(total),
+    products.length ? "\n*Productos*" : "",
     ...products.map(product => "• " + product),
     pending ? (shipping ? "Elegí envío a coordinar." : "Elegí retiro en el local.") :
       shipping ? "¿Me indican las opciones de envío y sus costos?" : "¿Cuándo puedo pasar a retirar el pedido por el local?",

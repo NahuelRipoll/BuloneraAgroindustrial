@@ -121,6 +121,20 @@ test('producción solo confirma pagos reales con el procedimiento de producción
   Object.assign(env,{VERCEL_ENV:'production',MP_LIVE:'true',MP_SELLER_ID:'456',MP_SELLER_DOCUMENT:'123',MP_LIVE_ACCESS_TOKEN:'APP_USR-example',APP_URL:'https://www.bagroindustrial.com'});
   assert.equal(await api.confirmPayment('123','order'),'approved');
   assert.equal(calls[0][0],'record_live_mp_payment');
+  for (const [type,brand,digits,expected] of [
+    ['credit_card','visa','4553','Visa Crédito •••• 4553'],
+    ['debit_card','debmaster','0012','Mastercard Débito •••• 0012'],
+    ['account_money',null,null,'Dinero en cuenta Mercado Pago'],
+    ['credit_card','visa','1234567890123456',null]
+  ]) {
+    Object.assign(payment,{payment_type_id:type,payment_method_id:brand,card:{last_four_digits:digits},installments:type==='credit_card'?3:1});
+    await api.confirmPayment('123','order');
+    const [name,args] = calls.pop();
+    assert.equal(name,'record_live_mp_details');
+    assert.equal(args.p_method,expected);
+    assert.equal(args.p_installments,type==='credit_card'?3:null);
+    assert.doesNotMatch(JSON.stringify(args),/1234567890123456/);
+  }
   payment.live_mode=false;
   await assert.rejects(api.confirmPayment('123','order'));
   assert.equal(calls.length,1);

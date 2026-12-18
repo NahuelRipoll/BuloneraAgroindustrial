@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { formatCurrency } from "@/lib/format";
 
-export type Pending = { order:string; token:string; expires:number; total:number; mode:string; lines:[string,number][] };
+export type Pending = { order_number?:number; order:string; token:string; expires:number; total:number; mode:string; lines:[string,number][] };
 const key = "mp-reservations";
 
 export function activeOrders():Pending[] {
@@ -60,7 +60,7 @@ export function PendingCheckout({reservation,onChange}:{reservation:Pending;onCh
   }
 
   return <section className="pending-checkout">
-    <strong>Compra pendiente · {formatCurrency(total)}</strong>
+    <strong>Compra pendiente{reservation.order_number && " #" + reservation.order_number} · {formatCurrency(total)}</strong>
     <span>{mode==="shipping" ? "Envío a coordinar" : "Retiro en el local"} · Reserva por {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")} min</span>
     <button className="button" disabled={busy || !seconds} onClick={()=>act("resume")}>Retomar pago con Mercado Pago</button>
     <button className="button-outline" disabled={busy || !seconds} onClick={()=>act("cancel")}>Cancelar compra y liberar reserva</button>
