@@ -8,6 +8,8 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { productModules } from "@/lib/admin-product-modules";
+import { ProductEntry } from "./product-entry";
+import { StockManager } from "./stock-manager";
 import { ProductQuickEntry } from "@/components/product-quick-entry";
 import { ProductPriceManager } from "@/components/product-price-manager";
 import { ProductPhotoManager } from "@/components/product-photo-manager";
@@ -25,6 +27,8 @@ export function ProductAdmin() {
   const module = pathname.split("/")[3] || "";
   const activeModule = productModules.find((item) => item.id === module);
   const [drafts, setDrafts] = useState<DraftProduct[]>([]);
+  const [excluded, setExcluded] = useState(new Set<number>());
+  const [previewPage, setPreviewPage] = useState(0);
   const [preview, setPreview] = useState<ReturnType<typeof rowToProduct>[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [categorySearch, setCategorySearch] = useState("");
@@ -95,7 +99,8 @@ export function ProductAdmin() {
   const matchesExtraFilters = (item: ReturnType<typeof rowToProduct>) => (brandFilter === "Todas" || item.product.brand === brandFilter) && item.product.stock >= minimumStock;
   const categoryCounts = useMemo(() => new Map(categories.map((category) => [category, preview.filter((item) => item.product.category === category && matchesExtraFilters(item)).length])), [brandFilter, categories, minimumStock, preview]);
   const filteredCategories = useMemo(() => categories.filter((category) => category.toLowerCase().includes(categorySearch.trim().toLowerCase()) && (categoryCounts.get(category) ?? 0) > 0 && (!showSelectedOnly || selectedCategories.includes(category))), [categories, categoryCounts, categorySearch, selectedCategories, showSelectedOnly]);
-  const validRows = useMemo(() => preview.filter((item) => item.errors.length === 0 && selectedCategories.includes(item.product.category) && matchesExtraFilters(item)), [brandFilter, minimumStock, preview, selectedCategories]);
+  const validRows = useMemo(() => preview.filter((item) => !excluded.has(item.rowNumber) && item.errors.length === 0 && selectedCategories.includes(item.product.category) && matchesExtraFilters(item)), [brandFilter, minimumStock, preview, selectedCategories, excluded]);
+  useEffect(() => setPreviewPage(0), [brandFilter,minimumStock,selectedCategories]);
   const visiblePreview = useMemo(() => preview.filter((item) => selectedCategories.includes(item.product.category) && matchesExtraFilters(item)), [brandFilter, minimumStock, preview, selectedCategories]);
   const offerProducts = useMemo(() => drafts.filter((item) => item.published && item.remoteId), [drafts]);
   const offerCategories = useMemo(() => ["Todas", ...new Set(offerProducts.map((item) => item.category))].sort((a, b) => a === "Todas" ? -1 : b === "Todas" ? 1 : a.localeCompare(b)), [offerProducts]);
@@ -114,13 +119,14 @@ export function ProductAdmin() {
       const matchesStatus = catalogStatus === "Todos"
         || (catalogStatus === "Sin precio" && item.price <= 0)
         || (catalogStatus === "Sin imagen" && images.length === 0)
+        || (catalogStatus === "Publicados" && item.published)
         || (catalogStatus === "Sin publicar" && !item.published)
         || (catalogStatus === "Sin stock" && item.stock <= 0)
         || (catalogStatus === "Pendientes" && (item.dirty || !item.remoteId))
         || (catalogStatus === "Listos" && item.price > 0 && images.length > 0 && item.stock > 0);
       return matchesStatus && (!catalogBrand || item.brand === catalogBrand) && (!catalogCategory || item.category === catalogCategory)
         && (catalogStatus !== "Pendientes" || item.dirty || !item.remoteId)
-        && (!term || `${item.name} ${item.sku} ${item.brand} ${item.category} ${(item.variants || []).map((variant) => variant.sku).join(" ")}`.toLocaleLowerCase("es").includes(term));
+        && (!term || `${item.name} ${item.sku} ${item.brand} ${item.category} ${(item.variants || []).map((variant) => [variant.sku,variant.diameter,variant.length,variant.pitch].join(" ")).join(" ")}`.toLocaleLowerCase("es").includes(term));
     });
   }, [catalogSearch, catalogStatus, catalogBrand, catalogCategory, drafts]);
   const catalogPages = Math.max(1, Math.ceil(filteredDrafts.length / catalogPageSize));
@@ -132,6 +138,7 @@ export function ProductAdmin() {
 
   async function readCatalogFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]; if (!file) return;
+    setExcluded(new Set()); setPreviewPage(0); setPreview([]);
     try {
       if (file.name.toLowerCase().endsWith(".csv")) {
         const buffer = await file.arrayBuffer();
@@ -584,10 +591,23 @@ export function ProductAdmin() {
 
   return <div className="admin-stack">
     <div className="admin-title product-workspace-title"><div><span className="eyebrow">Administración de productos</span><h1>{activeModule?.title || "Productos"}</h1><p>{activeModule?.description || "Elegí la tarea que querés realizar."}</p></div><div className="product-workspace-summary"><strong>{drafts.length}</strong><span>artículos · {dirtyDrafts.length} pendientes</span></div></div>
-    {activeModule && <nav className="product-module-nav" aria-label="Módulos de productos"><Link href="/admin/productos" onClick={(event) => { if (workspaceBusy) event.preventDefault(); }}>Todos los módulos</Link>{productModules.map((item) => <Link key={item.id} href={`/admin/productos/${item.id}`} aria-current={module === item.id ? "page" : undefined} aria-disabled={workspaceBusy} onClick={(event) => { if (workspaceBusy) event.preventDefault(); }}>{item.title}</Link>)}</nav>}
+    {activeModule && <nav className="product-module-nav" aria-label="Módulos de productos"><Link href="/admin/productos" onClick={(event) => { if (workspaceBusy) event.preventDefault(); }}>Todos los módulos</Link>{productModules.filter(item => ["alta","precios","stock","catalogo","fotos"].includes(item.id)).map((item) => <Link key={item.id} href={`/admin/productos/${item.id}`} aria-current={module === item.id ? "page" : undefined} aria-disabled={workspaceBusy} onClick={(event) => { if (workspaceBusy) event.preventDefault(); }}>{item.title}</Link>)}</nav>}
     {loadingCloud && <p role="status" className="admin-notice">Cargando el catálogo completo…</p>}
     {!loadingCloud && !cloudReady && <p role="alert" className="admin-notice">No se pudo cargar el catálogo. Recargá la página antes de guardar o importar artículos.</p>}
-    {!activeModule && <div className="product-module-grid">{productModules.map((item, index) => <Link className="product-module-card" key={item.id} href={`/admin/productos/${item.id}`}><span className="module-number">0{index + 1}</span><h2>{item.title}</h2><p>{item.description}</p><strong>{item.action} →</strong></Link>)}</div>}
+    {!activeModule && <div className="product-module-grid">{productModules.slice(0,6).map((item, index) => <Link className="product-module-card" key={item.id} href={`/admin/productos/${item.id}`}><span className="module-number">0{index + 1}</span><h2>{item.title}</h2><p>{item.description}</p><strong>{item.action} →</strong></Link>)}</div>}
+    <div hidden={module !== "alta"}><ProductEntry products={drafts} disabled={!cloudReady || workspaceBusy} onCreate={addQuickProducts}/></div>
+    {module === "actualizar" && <div className="entry-options">
+      <Link className="button" href="/admin/productos/precios">Precios · Precios_Web o edición manual</Link>
+      <Link className="button" href="/admin/productos/stock">Stock · CSV de Flexxus o ajuste manual</Link>
+      <Link className="link" href="/admin/productos/catalogo">Editar directamente en catálogo</Link>
+    </div>}
+    {module === "stock" && <StockManager products={drafts} disabled={!cloudReady || workspaceBusy} busy={setChildBusy}
+      saved={values => setDrafts(old => old.map(p => {
+        if (!p.variants?.length) return values.has(p.sku) ? {...p,stock:values.get(p.sku)!} : p;
+        if (!p.variants.some(v => values.has(v.sku))) return p;
+        const variants = p.variants.map(v => ({...v,stock:values.get(v.sku) ?? v.stock}));
+        return {...p,variants,stock:variants.reduce((sum,v)=>sum+v.stock,0)};
+      }))}/>}
     <div hidden={module !== "carga"}><ProductQuickEntry products={drafts} disabled={!cloudReady || workspaceBusy} onCreate={addQuickProducts} /></div>
     <div hidden={module !== "precios"}><ProductPriceManager products={drafts} disabled={!cloudReady || bulkSaving || savingOffers} onSave={(items, progress, imported) => imported ? saveImportedPrices(items, progress) : saveProductBatch(items, progress)} onBusyChange={setChildBusy} /></div>
     <div hidden={module !== "fotos"}><ProductPhotoManager products={drafts} disabled={!cloudReady || bulkSaving || savingOffers} onSave={(items, progress) => saveProductBatch(items, progress, false)} onBusyChange={setChildBusy} /></div>
@@ -611,9 +631,20 @@ export function ProductAdmin() {
           <div className="category-options">{filteredCategories.map((category) => <label key={category}><input type="checkbox" checked={selectedCategories.includes(category)} onChange={() => toggleCategory(category)} /><span title={category}>{category}</span><small>{categoryCounts.get(category)}</small></label>)}</div>
           {!filteredCategories.length ? <p className="no-filter-results">No hay rubros que coincidan con los filtros.</p> : null}
         </div>
+        <div className="workspace-pagination">
+          <button disabled={!previewPage} onClick={()=>setPreviewPage(previewPage-1)}>Anterior</button>
+          Página {previewPage+1} · {visiblePreview.length} artículos
+          <button disabled={(previewPage+1)*100>=visiblePreview.length} onClick={()=>setPreviewPage(previewPage+1)}>Siguiente</button>
+          <button onClick={()=>setExcluded(new Set(preview.map(item=>item.rowNumber)))}>Desmarcar todos</button>
+          <button onClick={()=>setExcluded(new Set())}>Incluir todos</button>
+        </div>
         <div className="import-summary"><strong>{validRows.length} listas para importar</strong><span>{visiblePreview.filter((item) => item.errors.length > 0).length} con errores en los rubros seleccionados</span></div>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Fila</th><th>SKU</th><th>Artículo</th><th>Medida</th><th>Estado</th></tr></thead><tbody>
-          {visiblePreview.slice(0, 250).map((item) => <tr key={item.rowNumber} className={item.errors.length ? "row-error" : ""}><td>{item.rowNumber}</td><td>{item.product.sku}</td><td>{item.product.name}</td><td>{item.product.variants?.length ? `${item.product.variants.length} medidas` : [item.product.diameter, item.product.length].filter(Boolean).join(" × ") || "Simple"}</td><td>{item.errors.join(". ") || item.warnings.join(". ") || "Lista para importar"}</td></tr>)}
+          {visiblePreview.slice(previewPage*100, (previewPage+1)*100).map((item) => <tr key={item.rowNumber} className={item.errors.length ? "row-error" : ""}><td><input type="checkbox" aria-label={`Incluir ${item.product.sku}`} disabled={!!item.errors.length} checked={!item.errors.length && !excluded.has(item.rowNumber)} onChange={e=>{
+            const next = new Set(excluded);
+            if(e.target.checked) next.delete(item.rowNumber); else next.add(item.rowNumber);
+            setExcluded(next);
+          }}/> {item.rowNumber}</td><td>{item.product.sku}</td><td>{item.product.name}</td><td>{item.product.variants?.length ? `${item.product.variants.length} medidas` : [item.product.diameter, item.product.length].filter(Boolean).join(" × ") || "Simple"}</td><td>{item.errors.join(". ") || item.warnings.join(". ") || "Lista para importar"}</td></tr>)}
         </tbody></table></div><button className="button" disabled={!validRows.length || !cloudReady || workspaceBusy} onClick={importValid}>Preparar {validRows.length} artículos del lote</button></> : null}
     </section>
     </>}
@@ -641,12 +672,12 @@ export function ProductAdmin() {
     <section className="card admin-card"><div className="admin-heading"><div><span className="eyebrow">Catálogo</span><h2>{drafts.length} artículos cargados</h2></div>{selectedProductIds.length ? <button className="button-outline bulk-delete" disabled={deletingIds.length > 0} onClick={() => deleteProducts(drafts.filter((item) => selectedProductIds.includes(item.id)))}><Trash2 size={17} /> Eliminar ({selectedProductIds.length})</button> : null}</div>
       <p>{loadingCloud ? "Cargando artículos de Supabase…" : "Acá aparecen tanto los productos guardados en Supabase como los recién importados."}</p>
       <fieldset disabled={workspaceBusy || !cloudReady}>
-      <div className="workspace-toolbar"><label>Buscar<input value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Nombre, SKU o medida" /></label><label>Marca<select value={catalogBrand} onChange={(event) => setCatalogBrand(event.target.value)}><option value="">Todas</option>{[...new Set(drafts.map((item) => item.brand))].sort().map((value) => <option key={value}>{value}</option>)}</select></label><label>Rubro<select value={catalogCategory} onChange={(event) => setCatalogCategory(event.target.value)}><option value="">Todos</option>{[...new Set(drafts.map((item) => item.category))].sort().map((value) => <option key={value}>{value}</option>)}</select></label><label>Estado<select value={catalogStatus} onChange={(event) => setCatalogStatus(event.target.value)}>{["Todos", "Pendientes", "Sin precio", "Sin imagen", "Sin publicar", "Sin stock", "Listos"].map((value) => <option key={value}>{value}</option>)}</select></label><button className="link-button" onClick={() => { setCatalogSearch(""); setCatalogStatus("Todos"); setCatalogBrand(""); setCatalogCategory(""); }}>Limpiar filtros</button><button className="button" disabled={!dirtyDrafts.length || workspaceBusy || !cloudReady} onClick={() => void saveProductBatch(dirtyDrafts)}>Guardar pendientes ({dirtyDrafts.length})</button></div>
+      <div className="workspace-toolbar"><label>Buscar<input value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Nombre, SKU o medida" /></label><label>Marca<select value={catalogBrand} onChange={(event) => setCatalogBrand(event.target.value)}><option value="">Todas</option>{[...new Set(drafts.map((item) => item.brand))].sort().map((value) => <option key={value}>{value}</option>)}</select></label><label>Rubro<select value={catalogCategory} onChange={(event) => setCatalogCategory(event.target.value)}><option value="">Todos</option>{[...new Set(drafts.map((item) => item.category))].sort().map((value) => <option key={value}>{value}</option>)}</select></label><label>Estado<select value={catalogStatus} onChange={(event) => setCatalogStatus(event.target.value)}>{["Todos", "Pendientes", "Sin precio", "Sin imagen", "Sin publicar", "Sin stock", "Publicados", "Listos"].map((value) => <option key={value}>{value}</option>)}</select></label><button className="link-button" onClick={() => { setCatalogSearch(""); setCatalogStatus("Todos"); setCatalogBrand(""); setCatalogCategory(""); }}>Limpiar filtros</button><button className="button" disabled={!dirtyDrafts.length || workspaceBusy || !cloudReady} onClick={() => void saveProductBatch(dirtyDrafts)}>Guardar pendientes ({dirtyDrafts.length})</button></div>
       {selectedProductIds.length > 0 && <div className="workspace-toolbar"><label>Marca para seleccionados<input value={bulkBrand} onChange={(event) => setBulkBrand(event.target.value)} /></label><label>Rubro para seleccionados<input value={bulkCategory} onChange={(event) => setBulkCategory(event.target.value)} /></label><button className="button-outline" disabled={!bulkBrand.trim() && !bulkCategory.trim()} onClick={() => patchSelected({ ...(bulkBrand.trim() ? { brand: bulkBrand.trim() } : {}), ...(bulkCategory.trim() ? { category: bulkCategory.trim() } : {}) })}>Aplicar datos comunes</button><button className="link-button" onClick={() => setSelectedProductIds([])}>Desmarcar todos</button><span>La selección se conserva entre páginas y filtros.</span></div>}
       {selectedProductIds.length ? <div className="bulk-toolbar"><strong>{selectedProductIds.length} seleccionados</strong><button className="button-muted" onClick={() => patchSelected({ published: true })}>Publicar</button><button className="button-muted" onClick={() => patchSelected({ published: false, featured: false })}>Despublicar</button><label>Ajustar <input type="number" value={bulkPercent} onChange={(event) => setBulkPercent(Number(event.target.value))} /> %</label><button className="button-muted" onClick={adjustSelectedPrices}>Aplicar</button><button className="button" disabled={bulkSaving} onClick={saveSelectedProducts}><Save size={16} /> {bulkSaving ? "Guardando…" : "Guardar seleccionados"}</button></div> : null}
       {dirtyDrafts.length > 0 && <div className="workspace-toolbar"><span>{dirtyDrafts.length} artículos tienen cambios sin guardar.</span><button className="link-button" disabled={workspaceBusy || !cloudReady} onClick={() => void discardPending()}>Descartar todos los pendientes</button></div>}
       <p className="offer-results-count">{filteredDrafts.length} resultados</p>
-      {drafts.length ? <div className="admin-table-wrap"><table className="admin-table editable-table"><thead><tr><th><input type="checkbox" aria-label="Seleccionar esta página" checked={visibleDrafts.length > 0 && visibleDrafts.every((item) => selectedProductIds.includes(item.id))} onChange={(event) => setSelectedProductIds((current) => event.target.checked ? [...new Set([...current, ...visibleDrafts.map((item) => item.id)])] : current.filter((id) => !visibleDrafts.some((item) => item.id === id)))} /></th><th>Foto</th><th>SKU</th><th>Artículo</th><th>Marca</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Publicar</th><th></th></tr></thead><tbody>
+      {drafts.length ? <div className="admin-table-wrap"><table className="admin-table editable-table compact-catalog"><thead><tr><th><input type="checkbox" aria-label="Seleccionar esta página" checked={visibleDrafts.length > 0 && visibleDrafts.every((item) => selectedProductIds.includes(item.id))} onChange={(event) => setSelectedProductIds((current) => event.target.checked ? [...new Set([...current, ...visibleDrafts.map((item) => item.id)])] : current.filter((id) => !visibleDrafts.some((item) => item.id === id)))} /></th><th>Foto</th><th>SKU</th><th>Artículo</th><th>Marca</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Publicar</th><th></th></tr></thead><tbody>
         {visibleDrafts.map((item) => { const images = [...new Set([...(item.images ?? []), item.image].filter(Boolean))]; return <tr key={item.id}><td><input type="checkbox" aria-label={`Seleccionar ${item.name}`} checked={selectedProductIds.includes(item.id)} onChange={() => toggleProductSelection(item.id)} /></td><td><img className="admin-product-thumb" src={images[0] || "/imagenes/producto-sin-foto.svg"} alt="" /></td><td>{item.sku}{(item.dirty || !item.remoteId) && <small className="pending-product-label">Sin guardar</small>}</td><td data-label="Artículo"><input className="title-input" value={item.name} aria-label={`Título de ${item.sku}`} onChange={(event) => patchDraft(item.id, { name: event.target.value })} /></td><td data-label="Marca"><input aria-label={`Marca de ${item.sku}`} value={item.brand} onChange={(event) => patchDraft(item.id, { brand: event.target.value })} /></td><td data-label="Categoría"><input aria-label={`Categoría de ${item.sku}`} value={item.category} onChange={(event) => patchDraft(item.id, { category: event.target.value })} /></td><td data-label="Precio"><div className="catalog-price-control"><label><input type="checkbox" aria-label={`Excluir de importaciones de precios ${item.sku}`} checked={isPriceImportProtected(item)} onChange={(event) => patchDraft(item.id, { priceImportProtected: event.target.checked })} /> Precio manual</label><input className="price-input" aria-label={`Precio de ${item.sku}`} type="number" min="0" value={item.price || ""} onChange={(event) => { const price = Number(event.target.value); patchDraft(item.id, { price, transferPrice: transferFromPrice(price) }); }} /></div></td><td data-label="Stock"><input aria-label={`Stock de ${item.sku}`} className="stock-input" type="number" min="0" value={item.stock} disabled={Boolean(item.variants?.length)} onChange={(event) => patchDraft(item.id, { stock: Number(event.target.value) })} /></td><td data-label="Publicar"><input type="checkbox" aria-label={`Publicar ${item.sku}`} checked={item.published} onChange={(event) => patchDraft(item.id, { published: event.target.checked })} /></td><td><div className="table-actions"><button className="icon-button" disabled={workspaceBusy || !cloudReady || (!item.dirty && Boolean(item.remoteId))} onClick={() => void saveToSupabase(item)} aria-label={`Guardar ${item.sku}`}><Save size={17} /></button><button className="icon-button" onClick={() => setEditingId(editingId === item.id ? null : item.id)} aria-label="Editar"><Pencil size={17} /></button><button className="icon-button danger" disabled={deletingIds.includes(item.id)} onClick={() => deleteProduct(item)} aria-label="Eliminar producto"><Trash2 size={17} /></button></div></td></tr>})}
       </tbody></table></div> : <p>Todavía no hay borradores.</p>}
       <div className="workspace-pagination"><button className="button-outline" disabled={currentCatalogPage === 0} onClick={() => setCatalogPage(currentCatalogPage - 1)}>Anterior</button><span>{filteredDrafts.length} resultados · Página {currentCatalogPage + 1} de {catalogPages}</span><button className="button-outline" disabled={currentCatalogPage + 1 >= catalogPages} onClick={() => setCatalogPage(currentCatalogPage + 1)}>Siguiente</button><label>Por página<select value={catalogPageSize} onChange={(event) => setCatalogPageSize(Number(event.target.value))}><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option></select></label></div>

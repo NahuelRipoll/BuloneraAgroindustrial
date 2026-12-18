@@ -417,6 +417,7 @@ test('PDF real: lectura local, vista previa y ningún guardado automático', asy
   const { writes, errors } = await setup(page);
   await page.goto('/admin/productos/precios');
   await expect(page.getByText('Cargando el catálogo completo…')).toBeHidden();
+  await page.getByRole('button',{name:'Listado PDF'}).click();
   await page.locator('input[type="file"][accept=".pdf,application/pdf"]').setInputFiles('data/Listado de precios.pdf');
   await expect(page.getByRole('spinbutton', { name: 'Nuevo precio de 2120289' })).toHaveValue('66085.8', { timeout: 90000 });
   await expect(page.getByRole('spinbutton', { name: 'Nuevo precio de 2121126' })).toHaveValue('3725.72');
@@ -442,7 +443,7 @@ test('un lote con un fallo conserva solo el pendiente y permite reintentarlo', a
 test('los módulos se adaptan al teléfono sin desbordar el ancho de la página', async ({ page }) => {
   await setup(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const module of ['', '/carga', '/catalogo', '/precios', '/fotos']) {
+  for (const module of ['', '/alta','/actualizar','/stock','/carga', '/catalogo', '/precios', '/fotos']) {
     await page.goto(`/admin/productos${module}`);
     await expect(page.locator('.product-workspace-title')).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -495,4 +496,33 @@ test('Excel y CSV convertidos permiten elegir lista sin cambiar existencias', as
   await expect.poll(() => writes.length).toBe(2);
   expect(writes.every(write => Object.keys(write).sort().join(',') === 'p_changes,p_product_id')).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('cuatro accesos, ficha con medidas y stock por CSV', async ({page}) => {
+  const {writes} = await setup(page);
+  const batches = [];
+  await page.route('**/rpc/review_catalog_stock*', route => {
+    batches.push(route.request().postDataJSON());
+    return route.fulfill({json:{}});
+  });
+  await page.goto('/admin');
+  await expect(page.locator('.main-actions a')).toHaveCount(4);
+  await expect(page.locator('.main-actions a[href="/admin/pedidos"]')).toBeVisible();
+  await page.locator('.main-actions a[href="/admin/productos/alta"]').click();
+  await page.getByText('Artículo con medidas',{exact:true}).click();
+  const form = page.locator('fieldset:visible').first();
+  await form.getByLabel('Nombre',{exact:true}).fill('Bulón nuevo');
+  await form.getByLabel('Código',{exact:true}).fill('00122');
+  await form.getByLabel('Diámetro',{exact:true}).fill('M8');
+  await form.getByRole('button',{name:'Guardar borrador'}).click();
+  await expect.poll(()=>writes.length).toBe(1);
+  expect(writes[0].p_variants[0].sku).toBe('00122');
+  await page.goto('/admin/productos/stock');
+  await page.getByLabel('Subir CSV de stock').setInputFiles({name:'stock.csv',mimeType:'text/csv',buffer:Buffer.from('Código;Stock\n2120289;0\n2121126;8\n2121126;9\n999;3')});
+  await expect(page.getByText('Valores contradictorios')).toBeVisible();
+  await page.getByRole('button',{name:'Aplicar 1 cambio'}).click();
+  await expect.poll(()=>batches.length).toBe(2);
+  expect(batches[0].p_apply).toBe(false);
+  expect(batches[1].p_apply).toBe(true);
+  expect(batches[1].p_changes.map(r=>[r.sku,r.stock])).toEqual([['2120289',0]]);
 });

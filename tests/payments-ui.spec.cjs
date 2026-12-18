@@ -60,7 +60,7 @@ for (const action of ['cancel','resume']) {
     if(action==='cancel'){
       page.once('dialog',dialog=>dialog.accept());
       await page.getByText('Cancelar compra y liberar reserva').click();
-      await expect(page.getByRole('status')).toContainText('Compra cancelada');
+      await expect(page.getByRole('status').filter({hasText:'Compra cancelada'})).toBeVisible();
       await expect(page.getByText(/Retomar pago/)).toHaveCount(0);
     } else {
       await page.getByText(/Retomar pago/).click();

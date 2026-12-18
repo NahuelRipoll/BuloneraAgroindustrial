@@ -57,7 +57,7 @@ function Orders() {
     void run(db.rpc("manage_transfer",{ref:id,action,code:code || null}));
   }
   return <>
-    {account === "" && <form className="cart-delivery card" style={{padding:18}} onSubmit={e => {
+    {process.env.NEXT_PUBLIC_TRANSFERS_ENABLED === "true" && account === "" && <form className="cart-delivery card" style={{padding:18}} onSubmit={e => {
       e.preventDefault();
       const data = new FormData(e.currentTarget);
       const value = String(data.get("alias")).trim()+" · "+String(data.get("holder")).trim();

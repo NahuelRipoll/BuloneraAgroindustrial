@@ -5,4 +5,7 @@ export const productModules = [
   { id: "precios", title: "Precios", description: "Leé el PDF del proveedor, pegá una lista o aplicá un porcentaje. Revisá antes de guardar.", action: "Actualizar precios" },
   { id: "fotos", title: "Fotos", description: "Seleccioná varias fotos, relacioná sus nombres con los códigos del catálogo y revisá antes de guardar.", action: "Cargar fotos por código" },
   { id: "ofertas", title: "Ofertas", description: "Elegí los artículos destacados y sus precios promocionales para la portada.", action: "Administrar ofertas" },
+  { id: "alta", title: "Cargar productos", description: "Elegí cómo incorporar los artículos.", action: "Crear" },
+  { id: "actualizar", title: "Actualizar precios y stock", description: "Elegí qué querés modificar.", action: "Actualizar" },
+  { id: "stock", title: "Stock", description: "Revisá las cantidades antes de confirmar.", action: "Actualizar stock" },
 ] as const;

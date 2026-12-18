@@ -1796,3 +1796,42 @@ p {
   .product-editor-backdrop { padding: 0; }
   .product-editor { width: 100%; max-height: 100vh; border-radius: 0; }
 }
+
+/* Administraci?n */
+.admin-dashboard-grid.main-actions, .entry-options {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px;
+}
+.main-actions .admin-module-card { min-height:160px; align-items:center; }
+.order-count { display:block; margin-top:10px; color:var(--brand); }
+.admin-more { margin-block:22px; width:fit-content; }
+.admin-more summary,.products-workspace summary { cursor:pointer; font-weight:700; padding:12px 0; }
+.admin-more nav { display:grid; border-left:2px solid var(--brand); }
+.admin-more a { padding:10px 20px; }
+.admin-more a:hover { color:var(--brand); }
+.entry-options > * { min-height:84px; display:grid; place-items:center; text-align:center; white-space:normal; }
+.products-workspace fieldset { min-width:0; }
+.entry-line,.stock-line { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.entry-line label { flex:1 1 110px; min-width:0; }
+.stock-line { border-top:1px solid #383838; padding:10px 0; }
+.stock-line span:first-of-type { flex:1; overflow-wrap:anywhere; }
+.stock-line input[type=number] { width:110px; }
+.stock-line input[type=checkbox] { width:18px; }
+.products-workspace .product-editor-backdrop { justify-items:end; padding:0; }
+.products-workspace .product-editor { width:min(880px,100%); height:100dvh; max-height:100dvh; border-radius:0; }
+.product-module-nav button[aria-pressed=true] { border-color:var(--brand); color:var(--brand); }
+.products-workspace .compact-catalog :is(th,td):nth-child(5),
+.products-workspace .compact-catalog :is(th,td):nth-child(6) { display:none; }
+.products-workspace .compact-catalog { min-width:0; }
+@media(max-width:760px) {
+  .admin-dashboard-grid.main-actions, .entry-options { grid-template-columns:1fr; }
+  .main-actions .admin-module-card { min-height:120px; }
+}
+
+@media(min-width:1000px) {
+  .admin-page .container:has(.main-actions) {
+    display:grid; grid-template-columns:auto 1fr; column-gap:24px;
+  }
+  .admin-page .container:has(.main-actions) > :not(.main-actions,.admin-more) { grid-column:1/-1; }
+  .admin-more { grid-column:1; grid-row:4; margin-top:0; }
+  .main-actions { grid-column:2; grid-row:4; }
+}

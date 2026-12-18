@@ -24,7 +24,16 @@ test("reservas, calendario, acreditación y despacho", async t => {
   await assert.rejects(scalar(reserve.replace(",180)",",1)")));
   const stock = () => scalar("stock from products");
   assert.equal(await stock(),3);
+  await db.exec(sql("20261218213820_admin_stock"));
+  const changeStock = (previous,stock,apply=true) => scalar(`review_catalog_stock('[{"product":"${id}","sku":"A","stock":${stock},"previous":${previous}}]',${apply})`);
+  assert.deepEqual(await changeStock(3,0,false),{});
+  assert.equal(await stock(),3);
+  assert.deepEqual(await changeStock(3,0),{});
+  assert.equal(await stock(),0);
+  assert.match((await changeStock(3,8)).A,/modificado/);
+  await changeStock(0,3);
   await scalar(reserve);
+  assert.equal((await changeStock(1,8)).A,"Reserva activa");
   await scalar(reserve);
   assert.equal(await stock(),1);
   await assert.rejects(scalar(reserve.replace("123","456").replace(ref,"33333333-3333-4333-8333-333333333333")));
@@ -86,4 +95,13 @@ test("reservas, calendario, acreditación y despacho", async t => {
   assert.equal(await scalar("mp_method from transfer_orders"),null);
   assert.match(await scalar("mp_issue from transfer_orders"),/tardío/);
   await assert.rejects(manage("preparing"));
+  const variant = "55555555-5555-4555-8555-555555555555";
+  await db.exec(`insert into product_variants(id,product_id,sku,price,transfer_price,stock)
+    values ('${variant}','${id}','001',100,90,1),(gen_random_uuid(),'${id}','002',200,180,2)`);
+  const changes = JSON.stringify([{product:id,variant,sku:"001",previous:1,stock:8}]);
+  assert.deepEqual(await scalar(`review_catalog_stock('${changes}',true)`),{});
+  assert.equal(await stock(),10);
+  assert.equal(await scalar("stock from product_variants where sku='002'"),2);
+  await db.exec("create or replace function public.is_catalog_admin() returns boolean language sql as 'select false'");
+  await assert.rejects(scalar(`review_catalog_stock('${changes}',true)`),/Acceso denegado/);
 });
