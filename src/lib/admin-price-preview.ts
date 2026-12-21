@@ -2,7 +2,7 @@ import type { LocalProductDraft } from "@/lib/local-products";
 
 export type PriceInput = { sku: string; price: number; page?: number };
 export type PriceChange = { key: string; productId: string; variantIndex: number | null; sku: string; name: string; brand: string; category: string; before: number; after: number; page?: number };
-export type PricePreview = { changes: PriceChange[]; unmatched: string[]; conflicts: string[]; unchanged: number; invalid: number; protectedCodes?: string[] };
+export type PricePreview = { changes: PriceChange[]; unmatched: string[]; conflicts: string[]; unchanged: number; invalid: number; missing?: string[]; matched?: number; protectedCodes?: string[] };
 export function isPriceImportProtected(product: Pick<LocalProductDraft, "sku" | "name" | "priceImportProtected">): boolean {
   return product.priceImportProtected ?? (product.sku.trim() === "2121032" || /\bfoliar(?:es)?\b/i.test(product.name));
 }
@@ -31,6 +31,13 @@ export function buildPricePreview(products: LocalProductDraft[], inputs: PriceIn
     if (!targets.has(key)) { unmatched.set(key, input.sku); continue; }
     if (!Number.isFinite(input.price) || input.price <= 0) { result.invalid++; continue; }
     grouped.set(key, [...(grouped.get(key) || []), input]);
+  }
+  const received = new Set(inputs.map((input) => priceCode(input.sku)));
+  result.missing = [];
+  result.matched = 0;
+  for (const [key, rows] of targets) {
+    if (received.has(key)) result.matched++;
+    else for (const row of rows) result.missing.push(`${row.sku} · ${row.name}`);
   }
   result.unmatched = [...unmatched.values()];
   result.protectedCodes = [...excluded.values()];

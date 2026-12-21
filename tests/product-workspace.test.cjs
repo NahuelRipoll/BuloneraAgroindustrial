@@ -67,6 +67,8 @@ test('los códigos ajenos se omiten antes de revisar conflictos o precios invál
     { sku: 'AJENO', price: 200 }, { sku: 'AJENO', price: 300 },
     { sku: 'OTRO', price: 0 }, { sku: '00123', price: 200 },
   ]);
+  assert.equal(result.matched, 1);
+  assert.equal(result.missing.length, 0);
   assert.deepEqual(Array.from(result.unmatched), ['AJENO', 'OTRO']);
   assert.equal(result.conflicts.length, 0);
   assert.equal(result.invalid, 0);

@@ -478,19 +478,21 @@ test('el editor permite agregar y quitar medidas y recuperar cambios descartados
   expect(writes.length).toBe(2); expect(errors).toEqual([]);
 });
 
-test('Excel y CSV convertidos permiten elegir lista sin cambiar existencias', async ({ page }) => {
-  const xlsx = 'data/convertidos/Listado de precios.xlsx', csv = 'data/convertidos/Listado de precios.csv';
-  test.skip(!existsSync(xlsx) || !existsSync(csv), 'Los archivos comerciales convertidos no se incluyen en el repositorio.');
+test('Precios_Web importa Excel y CSV sin selector de lista ni cambios de stock', async ({ page }) => {
   const { writes, errors } = await setup(page);
   await page.goto('/admin/productos/precios');
   await page.getByRole('button', { name: 'Excel / CSV', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Lista a utilizar', exact: true }).selectOption('2');
-  await page.locator('input[type="file"][accept=".xlsx,.csv"]').setInputFiles(xlsx);
-  await expect(page.getByRole('spinbutton', { name: 'Nuevo precio de 2120289' })).toHaveValue('61680.08');
-  await expect(page.getByRole('spinbutton', { name: 'Nuevo precio de 2121126' })).toHaveValue('3477.33');
-  await page.getByRole('combobox', { name: 'Lista a utilizar', exact: true }).selectOption('3');
-  await page.locator('input[type="file"][accept=".xlsx,.csv"]').setInputFiles(csv);
-  await expect(page.getByRole('spinbutton', { name: 'Nuevo precio de 2120289' })).toHaveValue('52868.64');
+  await expect(page.getByRole('combobox', { name: 'Lista a utilizar' })).toHaveCount(0);
+  const file = page.locator('input[type="file"][accept=".xlsx,.csv"]');
+  if (process.env.WEB_PRICE_FILE) {
+    await file.setInputFiles(process.env.WEB_PRICE_FILE);
+    await expect(page.getByRole('spinbutton', { name: 'Nuevo precio de 2120289' })).toHaveValue('70349.4', { timeout: 30000 });
+  }
+  await file.setInputFiles({ name: 'Precios_Web.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('C\u00f3digo;Precio\n2120289;250,50\n2121126;350') });
+  await expect(page.getByRole('heading', { name: 'Precios_Web.csv', exact: true })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'P\u00e1gina PDF' })).toHaveCount(0);
+  await expect(page.getByRole('spinbutton', { name: 'Nuevo precio de 2120289' })).toHaveValue('250.5');
   expect(writes.length).toBe(0);
   await page.getByRole('button', { name: 'Guardar precios seleccionados' }).click();
   await expect.poll(() => writes.length).toBe(2);
