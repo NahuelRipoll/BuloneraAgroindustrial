@@ -484,6 +484,14 @@ test('Precios_Web importa Excel y CSV sin selector de lista ni cambios de stock'
   await page.getByRole('button', { name: 'Excel / CSV', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Lista a utilizar' })).toHaveCount(0);
   const file = page.locator('input[type="file"][accept=".xlsx,.csv"]');
+  await file.setInputFiles({ name: 'iguales.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('C\u00f3digo;Precio\n2120289;100') });
+  const missing = page.locator('details').filter({ hasText: 'sin precio en el listado' });
+  await expect(missing.locator('li').filter({ hasText: '2121126' })).toBeVisible();
+  await expect(missing).not.toContainText('2120289');
+  await expect(page.locator('.price-review-table tbody tr')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Seleccionar cambios filtrados' }).click();
+  await expect(page.getByRole('button', { name: 'Guardar precios seleccionados' })).toBeDisabled();
   if (process.env.WEB_PRICE_FILE) {
     await file.setInputFiles(process.env.WEB_PRICE_FILE);
     await expect(page.getByRole('spinbutton', { name: 'Nuevo precio de 2120289' })).toHaveValue('70349.4', { timeout: 30000 });

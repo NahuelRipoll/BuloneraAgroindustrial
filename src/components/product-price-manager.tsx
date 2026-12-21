@@ -94,8 +94,8 @@ export function ProductPriceManager({ products: allProducts, disabled, onSave, o
     {preview && <>
       {preview.missing && <>
         <p>{preview.matched} códigos del catálogo encontrados en la entrada · {preview.protectedCodes?.length ?? 0} protegidos. La tabla muestra solo los precios que cambian.</p>
-        {preview.missing.length > 0 && <details>
-          <summary>{preview.missing.length} artículos o medidas del catálogo sin precio en la entrada</summary>
+        {preview.missing.length > 0 && <details open key={source}>
+          <summary>{preview.missing.length} artículos o medidas del catálogo sin precio en el listado</summary>
           <ul style={{ maxHeight: 280, overflowY: "auto" }}>{preview.missing.map((line, index) => <li key={index}>{line}</li>)}</ul>
         </details>}
       </>}
