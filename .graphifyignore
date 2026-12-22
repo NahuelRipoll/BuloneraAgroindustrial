@@ -1,0 +1,32 @@
+# Dependencias y archivos generados por Next.js y TypeScript
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+/next-env.d.ts
+/package-lock.json
+/public/pdf.worker.min.mjs
+
+# Catalogo, listas de precios, stock y recursos estaticos
+/data/
+/Imagenes/
+/public/imagenes/
+/public/plantillas/
+/backups/
+
+# Configuracion local y datos temporales
+.env
+.env.*
+/supabase/.temp/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# Resultados de pruebas y de Graphify
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+graphify-out/
