@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 import { productImageSources } from "./src/lib/product-image-sources";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    agentUpgrade: "security",
+  },
   images: {
     remotePatterns: productImageSources.map(({ hostname, prefix, allowQuery }) => ({
       protocol: "https" as const,
