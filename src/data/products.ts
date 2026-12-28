@@ -15,6 +15,7 @@ export type Product = {
   image: string;
   images?: string[];
   localDraftId?: string;
+  description?: string;
   specs: Record<string, string>;
   variants?: ProductVariant[];
 };

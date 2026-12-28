@@ -30,6 +30,12 @@ export function LocalProductDetail({ id }: { id: string }) {
         </div>
       </div>
     </section>
+    {product.description && (
+      <section className="section">
+        <div className="section-head"><div><span className="eyebrow">Sobre este producto</span><h2>Descripción</h2></div></div>
+        <p style={{ whiteSpace: "pre-wrap" }}>{product.description}</p>
+      </section>
+    )}
     {Object.keys(product.specs).length ? (
       <section className="section">
         <div className="section-head"><div><span className="eyebrow">Ficha técnica</span><h2>Especificaciones</h2></div></div>

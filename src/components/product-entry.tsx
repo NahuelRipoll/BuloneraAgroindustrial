@@ -14,6 +14,7 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
   const [loading,setLoading] = useState(false);
   const [paste,setPaste] = useState("");
   const [variantLabel,setVariantLabel] = useState("Color");
+  const [description,setDescription] = useState("");
   const dragIndex = useRef<number | null>(null);
   const measures = mode === "Medidas" || mode === "Diámetro";
   const solodiameter = mode === "Diámetro";
@@ -66,11 +67,12 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
     if (Object.keys(prepared.errors).length || prepared.products.length !== 1) return setMessage(Object.values(prepared.errors)[0]?.join(" · ") || "Completá código y nombre.");
     const item = prepared.products[0];
     if (publish && (!photos[0] || !item.price || item.variants?.some(v => !v.price))) return setMessage("Para publicar agregá una foto y todos los precios.");
-    const result = await onCreate([{...item, published:publish, image: photos[0] ?? "", images: photos}]);
+    const result = await onCreate([{...item, published:publish, image: photos[0] ?? "", images: photos, description: description.trim() || undefined}]);
     setMessage(result.saved ? (publish ? "Artículo publicado." : "Borrador guardado.") : "Pendiente de guardar. Revisalo en Catálogo.");
     setRows([blankEntry(first.brand,first.category)]);
     setPhotos([]);
     setPaste("");
+    setDescription("");
   }
 
   const modeLabels: Record<string, string> = { Simple: "Artículo simple", Diámetro: "Solo diámetro", Medidas: "Artículo con medidas", Variantes: "Con variantes" };
@@ -159,6 +161,7 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
         </label>
       )}
     </div>
+    <label>Descripción<textarea value={description} onChange={e=>setDescription(e.target.value)} placeholder="Descripción del artículo (opcional)" rows={4}/></label>
     <p role="status">{message}</p>
     <div className="workspace-toolbar"><button className="button-outline" onClick={()=>void submit(false)}>Guardar borrador</button>
     <button className="button" onClick={()=>void submit(true)}>Publicar</button></div>

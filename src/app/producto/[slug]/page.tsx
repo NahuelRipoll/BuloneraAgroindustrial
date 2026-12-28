@@ -81,6 +81,18 @@ export default async function ProductPage({ params }: ProductProps) {
             </div>
           </section>
 
+          {product.description && (
+            <section className="section">
+              <div className="section-head">
+                <div>
+                  <span className="eyebrow">Sobre este producto</span>
+                  <h2>Descripción</h2>
+                </div>
+              </div>
+              <p style={{ whiteSpace: "pre-wrap" }}>{product.description}</p>
+            </section>
+          )}
+
           <section className="section">
             <div className="section-head">
               <div>

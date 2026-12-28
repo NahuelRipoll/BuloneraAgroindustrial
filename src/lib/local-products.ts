@@ -29,6 +29,7 @@ export type LocalProductDraft = {
   offerPrice?: number;
   variants?: LocalProductVariant[];
   variantLabel?: string;
+  description?: string;
 };
 
 export type LocalProductVariant = {
@@ -73,6 +74,7 @@ export function draftToProduct(draft: LocalProductDraft): Product {
     badge: draft.badge || undefined,
     image: images[0] || "/imagenes/producto-sin-foto.svg",
     images,
+    description: draft.description,
     specs: {
       ...(draft.diameter ? { "Diámetro": draft.diameter } : {}),
       ...(draft.length ? { Largo: draft.length } : {}),
