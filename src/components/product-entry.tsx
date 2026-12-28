@@ -88,7 +88,7 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
       <button className="link-button" onClick={() => {if(confirm("¿Salir y descartar esta ficha?")) {setMode("");setMessage("");setPaste("");setPhotos([]);setVariantLabel("Color");}}}>Cambiar tipo</button>
     </div>
     <div className="product-form">
-      <label>Nombre<input value={first.name} onChange={e=>patch(0,{name:e.target.value})}/></label>
+      <label>Nombre<input value={first.name} onChange={e=>patch(0,{name:e.target.value.toUpperCase()})}/></label>
       {(["brand","category"] as const).map(field => <label key={field}>{field==="brand"?"Marca":"Rubro"}
         <input list={"new-"+field} value={first[field]} onChange={e=>patch(0,{[field]:e.target.value})}/>
         <datalist id={"new-"+field}>{[...new Set(products.map(p=>p[field]))].map(value=><option key={value} value={value}/>)}</datalist>
