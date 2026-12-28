@@ -1,0 +1,8 @@
+{
+  "excludes": [
+    "docs/superpowers/plans/",
+    "docs/superpowers/specs/",
+    "src/app/icon.png",
+    "docs/auditoria-*.md"
+  ]
+}
