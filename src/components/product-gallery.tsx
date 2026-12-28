@@ -13,10 +13,10 @@ export function ProductGallery({ name, images }: { name: string; images: string[
         <img src={images[selected]} alt={name} />
         {images.length > 1 && (
           <>
-            <button className="gallery-arrow gallery-arrow-prev" onClick={prev} aria-label="Foto anterior">
+            <button type="button" className="gallery-arrow gallery-arrow-prev" onClick={prev} aria-label="Foto anterior">
               <ChevronLeft size={24} />
             </button>
-            <button className="gallery-arrow gallery-arrow-next" onClick={next} aria-label="Foto siguiente">
+            <button type="button" className="gallery-arrow gallery-arrow-next" onClick={next} aria-label="Foto siguiente">
               <ChevronRight size={24} />
             </button>
           </>
@@ -28,7 +28,7 @@ export function ProductGallery({ name, images }: { name: string; images: string[
             <button
               className={selected === index ? "active" : ""}
               onClick={() => setSelected(index)}
-              key={image}
+              key={`${image}-${index}`}
             >
               <img src={image} alt={`${name} ${index + 1}`} />
             </button>
