@@ -126,7 +126,7 @@ export function ProductAdmin() {
         || (catalogStatus === "Listos" && item.price > 0 && images.length > 0 && item.stock > 0);
       return matchesStatus && (!catalogBrand || item.brand === catalogBrand) && (!catalogCategory || item.category === catalogCategory)
         && (catalogStatus !== "Pendientes" || item.dirty || !item.remoteId)
-        && (!term || `${item.name} ${item.sku} ${item.brand} ${item.category} ${(item.variants || []).map((variant) => [variant.sku,variant.diameter,variant.length,variant.pitch].join(" ")).join(" ")}`.toLocaleLowerCase("es").includes(term));
+        && (!term || `${item.name} ${item.sku} ${item.brand} ${item.category} ${(item.variants || []).map((variant) => [variant.sku,variant.diameter,variant.length,variant.pitch,variant.label].filter(Boolean).join(" ")).join(" ")}`.toLocaleLowerCase("es").includes(term));
     });
   }, [catalogSearch, catalogStatus, catalogBrand, catalogCategory, drafts]);
   const catalogPages = Math.max(1, Math.ceil(filteredDrafts.length / catalogPageSize));
@@ -274,7 +274,7 @@ export function ProductAdmin() {
       const variants = (draft.variants ?? []).map((variant) => ({ ...variant, id: variant.id || crypto.randomUUID() }));
       const { data: productId, error } = await db.rpc("save_catalog_product", {
         p_product: { id: draft.remoteId || uploadFolder, slug: draft.slug, name, sku: draft.sku, brand: draft.brand, category: draft.category, price: effectivePrice, transfer_price: effectiveTransferPrice, stock: draft.stock, badge: draft.badge || null, specs: { ...draft.catalogSpecs, price_import_protected: isPriceImportProtected(draft), ...(draft.diameter ? { "Diámetro": draft.diameter } : {}), ...(draft.length ? { Largo: draft.length } : {}) }, published: draft.published, featured: draft.featured, offer_price: draft.offerPrice || null },
-        p_variants: variants.map((variant) => ({ id: variant.id, sku: variant.sku, options: { ...(variant.diameter ? { Diámetro: variant.diameter } : {}), ...(variant.pitch ? { Paso: variant.pitch } : {}), ...(variant.length ? { Largo: variant.length } : {}) }, price: variant.price || draft.price, transfer_price: variant.transferPrice || effectiveTransferPrice, stock: variant.stock })),
+        p_variants: variants.map((variant) => ({ id: variant.id, sku: variant.sku, options: { ...(variant.label ? { [draft.variantLabel || "Variante"]: variant.label } : {}), ...(variant.diameter ? { Diámetro: variant.diameter } : {}), ...(variant.pitch ? { Paso: variant.pitch } : {}), ...(variant.length ? { Largo: variant.length } : {}) }, price: variant.price || draft.price, transfer_price: variant.transferPrice || effectiveTransferPrice, stock: variant.stock })),
         p_images: rows,
       });
       if (error) throw new Error(error.code === "PGRST202" ? "Falta aplicar la migración de permisos y respaldos en Supabase para guardar productos." : error.message);
@@ -691,6 +691,7 @@ export function ProductAdmin() {
         const hasBasePrice = item.price > 0;
         const publishPriceReady = totalVariantsCount > 0 ? (allVariantsPriced || hasBasePrice || pricedVariantsCount > 0) : hasBasePrice;
         const hasPitch = Boolean(item.variants?.some((variant) => variant.pitch));
+        const hasLabel = Boolean(item.variantLabel);
 
         return <div className="product-editor-backdrop" onMouseDown={() => setEditingId(null)}><div className="product-editor" role="dialog" aria-modal="true" aria-label={`Editar ${item.name}`} onMouseDown={(event) => event.stopPropagation()}>
         <div className="editor-head"><div><span className="eyebrow">Editar producto</span><h3>{item.name}</h3></div><button className="icon-button" onClick={() => setEditingId(null)} aria-label="Cerrar"><X size={18} /></button></div>
@@ -849,8 +850,8 @@ export function ProductAdmin() {
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Diámetro</th>
-                  <th>{hasPitch ? "Paso" : "Largo"}</th>
+                  <th>{hasLabel ? (item.variantLabel || "Variante") : "Diámetro"}</th>
+                  {!hasLabel && <th>{hasPitch ? "Paso" : "Largo"}</th>}
                   <th>SKU</th>
                   <th>Stock</th>
                   <th>Precio</th>
@@ -863,8 +864,8 @@ export function ProductAdmin() {
                   const hasPrice = variant.price > 0;
                   return (
                     <tr key={variant.id || index} className={!hasPrice ? "row-pending-price" : ""}>
-                      <td><input aria-label={`Diámetro medida ${index + 1}`} value={variant.diameter} onChange={(event) => updateVariant(item, index, { diameter: event.target.value })} /></td>
-                      <td><input aria-label={`${hasPitch ? "Paso" : "Largo"} medida ${index + 1}`} value={(hasPitch ? variant.pitch : variant.length) || ""} onChange={(event) => updateVariant(item, index, hasPitch ? { pitch: event.target.value } : { length: event.target.value })} /></td>
+                      <td><input aria-label={`${hasLabel ? (item.variantLabel || "Variante") : "Diámetro"} medida ${index + 1}`} value={hasLabel ? (variant.label || "") : variant.diameter} onChange={(event) => updateVariant(item, index, hasLabel ? { label: event.target.value } : { diameter: event.target.value })} /></td>
+                      {!hasLabel && <td><input aria-label={`${hasPitch ? "Paso" : "Largo"} medida ${index + 1}`} value={(hasPitch ? variant.pitch : variant.length) || ""} onChange={(event) => updateVariant(item, index, hasPitch ? { pitch: event.target.value } : { length: event.target.value })} /></td>}
                       <td><input aria-label={`SKU medida ${index + 1}`} value={variant.sku} onChange={(event) => updateVariant(item, index, { sku: event.target.value })} /></td>
                       <td>
                         <input

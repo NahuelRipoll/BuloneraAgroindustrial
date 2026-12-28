@@ -24,7 +24,8 @@ export function parseEntryPaste(text: string, brand = "", category = ""): EntryR
   });
 }
 
-export function prepareEntryRows(rows: EntryRow[], existing: LocalProductDraft[], groupMeasures: boolean) {
+export function prepareEntryRows(rows: EntryRow[], existing: LocalProductDraft[], groupMeasures: boolean, variantLabel?: string) {
+  const isVariants = variantLabel !== undefined;
   const errors: Record<string, string[]> = {};
   const used = rows.filter(entryUsed);
   const known = new Set(existing.flatMap((product) => [product.sku, ...(product.variants || []).map((variant) => variant.sku)]).map((sku) => sku.trim().toLowerCase()));
@@ -38,6 +39,7 @@ export function prepareEntryRows(rows: EntryRow[], existing: LocalProductDraft[]
     const price = entryNumber(row.price), stock = entryNumber(row.stock);
     if (!Number.isFinite(price) || price < 0) problems.push("Precio inválido");
     if (!Number.isSafeInteger(stock) || stock < 0) problems.push("Stock: usá un entero positivo o cero");
+    if (isVariants && !row.diameter.trim()) problems.push("Completá el valor de la variante");
     if (problems.length) errors[row.id] = problems;
   }
   const products: (LocalProductDraft & { image: string })[] = [];
@@ -46,10 +48,12 @@ export function prepareEntryRows(rows: EntryRow[], existing: LocalProductDraft[]
     if (errors[row.id]) continue;
     const name = row.name.trim(), sku = row.sku.trim(), brand = row.brand.trim() || "Sin marca", category = row.category.trim() || "Sin categoría";
     const price = entryNumber(row.price), stock = entryNumber(row.stock);
-    const group = groupMeasures && Boolean(row.diameter.trim() || row.length.trim());
+    const group = isVariants || (groupMeasures && Boolean(row.diameter.trim() || row.length.trim()));
     const groupKey = `${name.toLowerCase()}|${brand.toLowerCase()}|${category.toLowerCase()}`;
     const current = group ? groups.get(groupKey) : undefined;
-    const variant = { sku, diameter: row.diameter.trim(), length: row.length.trim(), price, transferPrice: Math.round(price * 90) / 100, stock };
+    const variant = isVariants
+      ? { sku, diameter: "", length: "", label: row.diameter.trim(), price, transferPrice: Math.round(price * 90) / 100, stock }
+      : { sku, diameter: row.diameter.trim(), length: row.length.trim(), price, transferPrice: Math.round(price * 90) / 100, stock };
     if (current) {
       current.variants!.push(variant); current.stock += stock;
       const prices = current.variants!.map((item) => item.price).filter((value) => value > 0);
@@ -59,7 +63,8 @@ export function prepareEntryRows(rows: EntryRow[], existing: LocalProductDraft[]
     } else {
       const id = crypto.randomUUID();
       const product = { id, name, sku: group ? `GRP-${id.slice(0, 8).toUpperCase()}` : sku, slug: `${slug(name).slice(0, 65)}-${slug(sku)}`, brand, category, price, transferPrice: variant.transferPrice,
-        stock, diameter: group ? "" : row.diameter.trim(), length: group ? "" : row.length.trim(), badge: "", published: false, featured: false, dirty: true, image: row.image, images: row.image ? [row.image] : [], variants: group ? [variant] : undefined };
+        stock, diameter: group ? "" : row.diameter.trim(), length: group ? "" : row.length.trim(), badge: "", published: false, featured: false, dirty: true, image: row.image, images: row.image ? [row.image] : [], variants: group ? [variant] : undefined,
+        variantLabel: isVariants ? (variantLabel.trim() || "Variante") : undefined };
       products.push(product); if (group) groups.set(groupKey, product);
     }
   }

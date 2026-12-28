@@ -28,6 +28,7 @@ export type LocalProductDraft = {
   featured: boolean;
   offerPrice?: number;
   variants?: LocalProductVariant[];
+  variantLabel?: string;
 };
 
 export type LocalProductVariant = {
@@ -36,6 +37,7 @@ export type LocalProductVariant = {
   diameter: string;
   length: string;
   pitch?: string;
+  label?: string;
   price: number;
   transferPrice: number;
   stock: number;

@@ -13,8 +13,12 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
   const [message,setMessage] = useState("");
   const [loading,setLoading] = useState(false);
   const [paste,setPaste] = useState("");
+  const [variantLabel,setVariantLabel] = useState("Color");
   const dragIndex = useRef<number | null>(null);
-  const measures = mode === "Medidas";
+  const measures = mode === "Medidas" || mode === "Diámetro";
+  const solodiameter = mode === "Diámetro";
+  const variantes = mode === "Variantes";
+  const multirow = measures || variantes;
   const first = rows[0];
 
   function patch(i:number, value:Partial<EntryRow>) {
@@ -52,8 +56,13 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
 
   async function submit(publish:boolean) {
     const data = rows.map(row => ({...row, name:first.name, brand:first.brand, category:first.category}));
-    if (measures && data.some(r => !r.diameter.trim() && !r.length.trim())) return setMessage("Completá el diámetro o largo de cada medida.");
-    const prepared = prepareEntryRows(data, products, measures);
+    if (measures && data.some(r => !r.diameter.trim() && !r.length.trim())) {
+      return setMessage(solodiameter ? "Completá el diámetro de cada medida." : "Completá el diámetro o largo de cada medida.");
+    }
+    if (variantes && data.some(r => !r.diameter.trim())) {
+      return setMessage(`Completá el campo "${variantLabel.trim() || "variante"}" de cada fila.`);
+    }
+    const prepared = prepareEntryRows(data, products, measures, variantes ? (variantLabel.trim() || "Variante") : undefined);
     if (Object.keys(prepared.errors).length || prepared.products.length !== 1) return setMessage(Object.values(prepared.errors)[0]?.join(" · ") || "Completá código y nombre.");
     const item = prepared.products[0];
     if (publish && (!photos[0] || !item.price || item.variants?.some(v => !v.price))) return setMessage("Para publicar agregá una foto y todos los precios.");
@@ -64,15 +73,19 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
     setPaste("");
   }
 
+  const modeLabels: Record<string, string> = { Simple: "Artículo simple", Diámetro: "Solo diámetro", Medidas: "Artículo con medidas", Variantes: "Con variantes" };
+
   if (!mode) return <div className="entry-options">
-    {["Simple","Medidas"].map(m => <button className="button-outline" key={m} onClick={() => {setRows([blankEntry()]);setMode(m);}}>{m === "Simple" ? "Artículo simple" : "Artículo con medidas"}</button>)}
+    {["Simple","Diámetro","Medidas","Variantes"].map(m => <button className="button-outline" key={m} onClick={() => {setRows([blankEntry()]);setMode(m);}}>{modeLabels[m]}</button>)}
     <Link className="button" href="/admin/productos/importar">Importar CSV de Flexxus o Excel</Link>
     <Link className="link" href="/admin/productos/carga">Cargar varios en planilla</Link>
   </div>;
 
+  const fieldLabels = ["Código", variantes ? (variantLabel.trim() || "Variante") : "Diámetro", "Largo", "Precio", "Stock"];
+
   return <fieldset disabled={disabled || loading} className="card admin-card admin-stack">
-    <div className="admin-heading"><h2>{measures ? "Artículo con medidas" : "Artículo simple"}</h2>
-      <button className="link-button" onClick={() => {if(confirm("¿Salir y descartar esta ficha?")) {setMode("");setMessage("");setPaste("");setPhotos([]);}}}>Cambiar tipo</button>
+    <div className="admin-heading"><h2>{modeLabels[mode]}</h2>
+      <button className="link-button" onClick={() => {if(confirm("¿Salir y descartar esta ficha?")) {setMode("");setMessage("");setPaste("");setPhotos([]);setVariantLabel("Color");}}}>Cambiar tipo</button>
     </div>
     <div className="product-form">
       <label>Nombre<input value={first.name} onChange={e=>patch(0,{name:e.target.value})}/></label>
@@ -80,17 +93,23 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
         <input list={"new-"+field} value={first[field]} onChange={e=>patch(0,{[field]:e.target.value})}/>
         <datalist id={"new-"+field}>{[...new Set(products.map(p=>p[field]))].map(value=><option key={value} value={value}/>)}</datalist>
       </label>)}
+      {variantes && <label>Tipo de variante<input placeholder="Color, Tamaño, Modelo…" value={variantLabel} onChange={e=>setVariantLabel(e.target.value)}/></label>}
     </div>
     {rows.map((row,i)=><div className="entry-line" key={row.id}>
-      {(["sku","diameter","length","price","stock"] as const).map((field,j)=> !measures && (j===1||j===2) ? null :
-        <label key={field}>{["Código","Diámetro","Largo","Precio","Stock"][j]}<input value={row[field]} onChange={e=>patch(i,{[field]:e.target.value})}/></label>)}
-      {measures && <><button className="link-button" disabled={rows.length>=200} onClick={()=>setRows([...rows,{...row,id:crypto.randomUUID(),sku:"",image:""}])}>Duplicar</button>
+      {(["sku","diameter","length","price","stock"] as const).map((field,j)=> {
+        if (!measures && !variantes && (j===1||j===2)) return null;
+        if ((solodiameter || variantes) && j===2) return null;
+        return <label key={field}>{fieldLabels[j]}<input value={row[field]} onChange={e=>patch(i,{[field]:e.target.value})}/></label>;
+      })}
+      {multirow && <><button className="link-button" disabled={rows.length>=200} onClick={()=>setRows([...rows,{...row,id:crypto.randomUUID(),sku:"",diameter:"",length:"",image:""}])}>Duplicar</button>
       {i>0 && <button className="link-button" onClick={()=>setRows(rows.filter(r=>r!==row))}>Quitar</button>}</>}
     </div>)}
-    {measures && <>
-      <div className="workspace-toolbar"><button className="button-outline" disabled={rows.length>=200} onClick={()=>setRows([...rows,blankEntry()])}>Agregar medida</button>
+    {multirow && <>
+      <div className="workspace-toolbar"><button className="button-outline" disabled={rows.length>=200} onClick={()=>setRows([...rows,blankEntry()])}>
+        {variantes ? "Agregar variante" : "Agregar medida"}
+      </button>
       <button className="link-button" disabled={!first.price} onClick={()=>setRows(rows.map(r=>({...r,price:first.price})))}>Aplicar primer precio a todas</button></div>
-      <details><summary>Pegar medidas desde Excel</summary>
+      {mode === "Medidas" && <details><summary>Pegar medidas desde Excel</summary>
         <textarea placeholder="Código, diámetro, largo, precio y stock (columnas de Excel)" value={paste} onChange={e=>setPaste(e.target.value)}/>
         <button className="button-outline" onClick={()=>{
           const lines=paste.trimEnd().split(/\r?\n/).map(line=>line.split("\t"));
@@ -99,7 +118,7 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
           setRows(lines.map(([sku,diameter,length,price,stock],i)=>({...blankEntry(),...(i===0?first:{}),sku,diameter,length,price,stock})));
           setPaste("");
         }}>Usar filas</button>
-      </details>
+      </details>}
     </>}
     <div
       className="entry-photo-grid"
