@@ -575,3 +575,68 @@ test('galería: flechas navegan entre fotos y no aparecen con una sola', async (
   await expect(page.getByRole('button', { name: 'Foto siguiente' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Foto anterior' })).toHaveCount(0);
 });
+
+test('alta: sube dos fotos y guarda ambas, primera como portada', async ({ page }) => {
+  const { writes, errors } = await setup(page);
+  await page.goto('/admin/productos/alta');
+  await page.getByText('Artículo simple', { exact: true }).click();
+  const form = page.locator('fieldset:visible').first();
+  await form.getByLabel('Nombre', { exact: true }).fill('Artículo con fotos');
+  await form.getByLabel('Código', { exact: true }).fill('FOTO-001');
+  await form.getByLabel('Precio', { exact: true }).fill('1000');
+  await form.getByLabel('Stock', { exact: true }).fill('3');
+
+  // Subir 2 fotos a la vez
+  await form.locator('input[type="file"][accept="image/*"]').setInputFiles([
+    await photoFile(page, 'foto1.png', 'red'),
+    await photoFile(page, 'foto2.png', 'blue'),
+  ]);
+
+  // Deben aparecer 2 miniaturas, la primera etiquetada "Portada"
+  await expect(form.locator('.photo-item')).toHaveCount(2);
+  await expect(form.locator('.photo-item span').first()).toHaveText('Portada');
+
+  // La celda "Agregar foto" sigue visible (hay < 5 fotos)
+  await expect(form.locator('.entry-photo-add')).toBeVisible();
+
+  // Publicar requiere foto: con fotos debe dejar publicar
+  await form.getByRole('button', { name: 'Publicar' }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].p_images).toHaveLength(2);
+  expect(writes[0].p_product.price).toBe(1000);
+  expect(errors).toEqual([]);
+});
+
+test('alta: eliminar foto y límite de 5', async ({ page }) => {
+  const { writes, errors } = await setup(page);
+  await page.goto('/admin/productos/alta');
+  await page.getByText('Artículo simple', { exact: true }).click();
+  const form = page.locator('fieldset:visible').first();
+  await form.getByLabel('Nombre', { exact: true }).fill('Límite fotos');
+  await form.getByLabel('Código', { exact: true }).fill('LIM-001');
+  await form.getByLabel('Precio', { exact: true }).fill('500');
+  await form.getByLabel('Stock', { exact: true }).fill('1');
+
+  // Subir 5 fotos
+  await form.locator('input[type="file"][accept="image/*"]').setInputFiles([
+    await photoFile(page, 'f1.png', 'red'),
+    await photoFile(page, 'f2.png', 'blue'),
+    await photoFile(page, 'f3.png', 'green'),
+    await photoFile(page, 'f4.png', 'yellow'),
+    await photoFile(page, 'f5.png', 'purple'),
+  ]);
+  await expect(form.locator('.photo-item')).toHaveCount(5);
+  // Con 5 fotos la celda "Agregar" desaparece
+  await expect(form.locator('.entry-photo-add')).toHaveCount(0);
+
+  // Eliminar la segunda foto
+  await form.locator('.photo-item').nth(1).getByRole('button', { name: 'Quitar foto 2' }).click();
+  await expect(form.locator('.photo-item')).toHaveCount(4);
+  // La celda "Agregar" vuelve
+  await expect(form.locator('.entry-photo-add')).toBeVisible();
+
+  await form.getByRole('button', { name: 'Guardar borrador' }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].p_images).toHaveLength(4);
+  expect(errors).toEqual([]);
+});

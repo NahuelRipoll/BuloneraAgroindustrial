@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { X } from "lucide-react";
 import { blankEntry, prepareEntryRows, type EntryRow } from "@/lib/quick-product-entry";
 import { optimizeImage } from "@/lib/admin-product-tools";
 import type { ComponentProps } from "react";
@@ -8,41 +9,68 @@ import type { ProductQuickEntry } from "./product-quick-entry";
 export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof ProductQuickEntry>) {
   const [mode,setMode] = useState("");
   const [rows,setRows] = useState<EntryRow[]>([]);
+  const [photos,setPhotos] = useState<string[]>([]);
   const [message,setMessage] = useState("");
   const [loading,setLoading] = useState(false);
   const [paste,setPaste] = useState("");
+  const dragIndex = useRef<number | null>(null);
   const measures = mode === "Medidas";
   const first = rows[0];
+
   function patch(i:number, value:Partial<EntryRow>) {
     setRows(old => old.map((row,index) => i === index ? {...row,...value} : row));
   }
-  async function photo(file?: File) {
-    if (!file || loading) return;
+
+  async function addPhotos(files: FileList | null) {
+    if (!files?.length || loading) return;
+    const toAdd = [...files].slice(0, 5 - photos.length);
+    if (!toAdd.length) return;
     setLoading(true);
-    try { patch(0,{image:await optimizeImage(file)}); }
-    catch { setMessage("No pudimos leer esa foto."); }
-    finally { setLoading(false); }
+    try {
+      const optimized = await Promise.all(toAdd.map(optimizeImage));
+      setPhotos((current) => [...current, ...optimized]);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No pudimos leer alguna de esas fotos.");
+    } finally {
+      setLoading(false);
+    }
   }
+
+  function removePhoto(index: number) {
+    setPhotos((current) => current.filter((_, i) => i !== index));
+  }
+
+  function swapPhotos(from: number, to: number) {
+    setPhotos((current) => {
+      const next = [...current];
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
+  }
+
   async function submit(publish:boolean) {
     const data = rows.map(row => ({...row, name:first.name, brand:first.brand, category:first.category}));
     if (measures && data.some(r => !r.diameter.trim() && !r.length.trim())) return setMessage("Completá el diámetro o largo de cada medida.");
     const prepared = prepareEntryRows(data, products, measures);
     if (Object.keys(prepared.errors).length || prepared.products.length !== 1) return setMessage(Object.values(prepared.errors)[0]?.join(" · ") || "Completá código y nombre.");
     const item = prepared.products[0];
-    if (publish && (!item.image || !item.price || item.variants?.some(v => !v.price))) return setMessage("Para publicar agregá una foto y todos los precios.");
-    const result = await onCreate([{...item,published:publish}]);
+    if (publish && (!photos[0] || !item.price || item.variants?.some(v => !v.price))) return setMessage("Para publicar agregá una foto y todos los precios.");
+    const result = await onCreate([{...item, published:publish, image: photos[0] ?? "", images: photos}]);
     setMessage(result.saved ? (publish ? "Artículo publicado." : "Borrador guardado.") : "Pendiente de guardar. Revisalo en Catálogo.");
     setRows([blankEntry(first.brand,first.category)]);
+    setPhotos([]);
     setPaste("");
   }
+
   if (!mode) return <div className="entry-options">
     {["Simple","Medidas"].map(m => <button className="button-outline" key={m} onClick={() => {setRows([blankEntry()]);setMode(m);}}>{m === "Simple" ? "Artículo simple" : "Artículo con medidas"}</button>)}
     <Link className="button" href="/admin/productos/importar">Importar CSV de Flexxus o Excel</Link>
     <Link className="link" href="/admin/productos/carga">Cargar varios en planilla</Link>
   </div>;
+
   return <fieldset disabled={disabled || loading} className="card admin-card admin-stack">
     <div className="admin-heading"><h2>{measures ? "Artículo con medidas" : "Artículo simple"}</h2>
-      <button className="link-button" onClick={() => {if(confirm("¿Salir y descartar esta ficha?")) {setMode("");setMessage("");setPaste("");}}}>Cambiar tipo</button>
+      <button className="link-button" onClick={() => {if(confirm("¿Salir y descartar esta ficha?")) {setMode("");setMessage("");setPaste("");setPhotos([]);}}}>Cambiar tipo</button>
     </div>
     <div className="product-form">
       <label>Nombre<input value={first.name} onChange={e=>patch(0,{name:e.target.value})}/></label>
@@ -71,10 +99,45 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
         }}>Usar filas</button>
       </details>
     </>}
-    <label className="file-drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!disabled) void photo(e.dataTransfer.files[0]);}}>
-      {first.image && <img className="admin-product-thumb" src={first.image} alt="Portada"/>}
-      Arrastrá o elegí una foto<input type="file" accept="image/*" onChange={e=>void photo(e.target.files?.[0])}/>
-    </label>
+    <div
+      className="entry-photo-grid"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => { e.preventDefault(); if (!disabled) void addPhotos(e.dataTransfer.files); }}
+    >
+      {photos.map((src, index) => (
+        <div
+          key={`${src}-${index}`}
+          className="photo-item"
+          draggable
+          onDragStart={() => { dragIndex.current = index; }}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.stopPropagation();
+            const from = dragIndex.current;
+            dragIndex.current = null;
+            if (from === null || from === index) return;
+            swapPhotos(from, index);
+          }}
+        >
+          <img src={src} alt={`Foto ${index + 1}`} />
+          {index === 0 && <span>Portada</span>}
+          <button type="button" onClick={() => removePhoto(index)} aria-label={`Quitar foto ${index + 1}`}>
+            <X size={15} />
+          </button>
+        </div>
+      ))}
+      {photos.length < 5 && (
+        <label className="entry-photo-add">
+          <span>＋ Agregar foto</span>
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }}
+          />
+        </label>
+      )}
+    </div>
     <p role="status">{message}</p>
     <div className="workspace-toolbar"><button className="button-outline" onClick={()=>void submit(false)}>Guardar borrador</button>
     <button className="button" onClick={()=>void submit(true)}>Publicar</button></div>
