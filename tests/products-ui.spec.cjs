@@ -536,3 +536,42 @@ test('cuatro accesos, ficha con medidas y stock por CSV', async ({page}) => {
   expect(batches[1].p_apply).toBe(true);
   expect(batches[1].p_changes.map(r=>[r.sku,r.stock])).toEqual([['2120289',0]]);
 });
+
+test('galería: flechas navegan entre fotos y no aparecen con una sola', async ({ page }) => {
+  await page.addInitScript(() => {
+    const multi = {
+      id: 'gallery-multi', slug: 'gallery-multi', name: 'Producto galería', sku: 'GAL',
+      brand: 'B', category: 'C', price: 100, transferPrice: 90, stock: 5,
+      image: '/imagenes/logo-icon.png',
+      images: ['/imagenes/logo-icon.png', '/imagenes/producto-sin-foto.svg', '/imagenes/portada-local.jpeg'],
+      badge: '', diameter: '', length: '', published: true, featured: false,
+    };
+    const single = {
+      id: 'gallery-single', slug: 'gallery-single', name: 'Producto único', sku: 'SNG',
+      brand: 'B', category: 'C', price: 100, transferPrice: 90, stock: 5,
+      image: '/imagenes/logo-icon.png', images: ['/imagenes/logo-icon.png'],
+      badge: '', diameter: '', length: '', published: true, featured: false,
+    };
+    localStorage.setItem('bulonera-product-drafts', JSON.stringify([multi, single]));
+  });
+
+  // Tres fotos: flechas visibles, navegan y hacen wrap-around
+  await page.goto('/producto/local/gallery-multi');
+  await expect(page.getByRole('button', { name: 'Foto siguiente' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Foto anterior' })).toBeVisible();
+  await page.getByRole('button', { name: 'Foto siguiente' }).click();
+  await expect(page.locator('.product-thumbnails button').nth(1)).toHaveClass(/active/);
+  await page.getByRole('button', { name: 'Foto siguiente' }).click();
+  await expect(page.locator('.product-thumbnails button').nth(2)).toHaveClass(/active/);
+  // Wrap-around: desde última foto → primera
+  await page.getByRole('button', { name: 'Foto siguiente' }).click();
+  await expect(page.locator('.product-thumbnails button').nth(0)).toHaveClass(/active/);
+  // Wrap-around hacia atrás: desde primera → última
+  await page.getByRole('button', { name: 'Foto anterior' }).click();
+  await expect(page.locator('.product-thumbnails button').nth(2)).toHaveClass(/active/);
+
+  // Una sola foto: no hay flechas
+  await page.goto('/producto/local/gallery-single');
+  await expect(page.getByRole('button', { name: 'Foto siguiente' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Foto anterior' })).toHaveCount(0);
+});
