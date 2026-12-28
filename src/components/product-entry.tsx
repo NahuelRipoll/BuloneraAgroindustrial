@@ -23,12 +23,14 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
 
   async function addPhotos(files: FileList | null) {
     if (!files?.length || loading) return;
-    const toAdd = [...files].slice(0, 5 - photos.length);
-    if (!toAdd.length) return;
     setLoading(true);
     try {
-      const optimized = await Promise.all(toAdd.map(optimizeImage));
-      setPhotos((current) => [...current, ...optimized]);
+      const incoming = [...files];
+      const optimized = await Promise.all(incoming.map(optimizeImage));
+      setPhotos((current) => {
+        const toAdd = optimized.slice(0, 5 - current.length);
+        return [...current, ...toAdd];
+      });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No pudimos leer alguna de esas fotos.");
     } finally {
