@@ -90,16 +90,16 @@ export function ProductEntry({products,disabled,onCreate}: ComponentProps<typeof
     <div className="product-form">
       <label>Nombre<input value={first.name} onChange={e=>patch(0,{name:e.target.value.toUpperCase()})}/></label>
       {(["brand","category"] as const).map(field => <label key={field}>{field==="brand"?"Marca":"Rubro"}
-        <input list={"new-"+field} value={first[field]} onChange={e=>patch(0,{[field]:e.target.value})}/>
+        <input list={"new-"+field} value={first[field]} onChange={e=>patch(0,{[field]:field==="category"?e.target.value.toUpperCase():e.target.value})}/>
         <datalist id={"new-"+field}>{[...new Set(products.map(p=>p[field]))].map(value=><option key={value} value={value}/>)}</datalist>
       </label>)}
-      {variantes && <label>Tipo de variante<input placeholder="Color, Tamaño, Modelo…" value={variantLabel} onChange={e=>setVariantLabel(e.target.value)}/></label>}
+      {variantes && <label>Tipo de variante<input placeholder="Color, Tamaño, Modelo…" value={variantLabel} onChange={e=>setVariantLabel(e.target.value.toUpperCase())}/></label>}
     </div>
     {rows.map((row,i)=><div className="entry-line" key={row.id}>
       {(["sku","diameter","length","price","stock"] as const).map((field,j)=> {
         if (!measures && !variantes && (j===1||j===2)) return null;
         if ((solodiameter || variantes) && j===2) return null;
-        return <label key={field}>{fieldLabels[j]}<input value={row[field]} onChange={e=>patch(i,{[field]:e.target.value})}/></label>;
+        return <label key={field}>{fieldLabels[j]}<input value={row[field]} onChange={e=>patch(i,{[field]:field==="sku"?e.target.value.toUpperCase():e.target.value})}/></label>;
       })}
       {multirow && <><button className="link-button" disabled={rows.length>=200} onClick={()=>setRows([...rows,{...row,id:crypto.randomUUID(),sku:"",diameter:"",length:"",image:""}])}>Duplicar</button>
       {i>0 && <button className="link-button" onClick={()=>setRows(rows.filter(r=>r!==row))}>Quitar</button>}</>}
