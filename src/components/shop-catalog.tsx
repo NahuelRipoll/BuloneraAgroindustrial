@@ -13,27 +13,17 @@ function normalize(value: string) {
   return value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-const rubroGroups: Record<string, string[]> = {
-  "Bulonería y fijaciones": ["bulon", "tornillo", "tuerca", "arandela", "remache", "abrazadera", "fijacion"],
-  "Llaves y herramientas manuales": ["llave", "bocallave", "destornillador", "pinza", "alicate", "martillo"],
-  "Mechas y perforación": ["mecha", "broca", "macho", "terraja", "taladro", "perforacion"],
-  "Corte y abrasivos": ["disco", "sierra", "hoja", "lija", "abrasivo", "corte", "desbaste"],
-  "Electricidad y taller": ["cable", "ficha", "electric", "caja", "iluminacion", "soldadura", "adhesivo", "pox"],
-  "Agro, obra y mantenimiento": ["agro", "cadena", "lubric", "obra", "anclaje", "tractor", "mantenimiento"],
-};
-
-export function ShopCatalog({ products, initialBrand = "Todas", initialRubro = "Todos" }: { products: Product[]; initialBrand?: string; initialRubro?: string }) {
+export function ShopCatalog({ products, initialBrand = "Todas", initialRubro = "TODOS" }: { products: Product[]; initialBrand?: string; initialRubro?: string }) {
   const searchParams = useSearchParams();
   const brandFromUrl = searchParams.get("marca")?.trim() || initialBrand;
   const [localProducts, setLocalProducts] = useState<Product[]>([]);
   const [query, setQuery] = useState("");
   const [rubro, setRubro] = useState(initialRubro);
-  const [category, setCategory] = useState("Todas");
   const [brand, setBrand] = useState(brandFromUrl);
   const [stockOnly, setStockOnly] = useState(false);
   const [sort, setSort] = useState("featured");
   useEffect(() => setBrand(brandFromUrl || "Todas"), [brandFromUrl]);
-  useEffect(() => setRubro(initialRubro || "Todos"), [initialRubro]);
+  useEffect(() => setRubro(initialRubro || "TODOS"), [initialRubro]);
   useEffect(() => {
     const refresh = () => setLocalProducts(hasSupabaseConfig() ? [] : readLocalDrafts().filter((draft) => draft.published).map(draftToProduct));
     refresh();
@@ -41,8 +31,10 @@ export function ShopCatalog({ products, initialBrand = "Todas", initialRubro = "
     return () => window.removeEventListener("storage", refresh);
   }, []);
   const catalog = useMemo(() => [...products, ...localProducts], [localProducts, products]);
-  const rubros = ["Todos", ...Object.keys(rubroGroups)];
-  const categories = ["Todas", ...new Set(catalog.map((product) => product.category))];
+  const rubros = useMemo(() => {
+    const unique = [...new Set(catalog.map((p) => p.category.trim().toUpperCase()))].sort();
+    return ["TODOS", ...unique];
+  }, [catalog]);
   const catalogBrands = useMemo(() => {
     const unique = new Map<string, string>();
     for (const product of catalog) {
@@ -61,26 +53,23 @@ export function ShopCatalog({ products, initialBrand = "Todas", initialRubro = "
     const result = catalog.filter((product) => {
       const variants = product.variants?.flatMap((variant) => [variant.sku, ...Object.values(variant.options)]) ?? [];
       const searchable = normalize([product.name, product.sku, product.brand, product.category, ...Object.values(product.specs), ...variants].join(" "));
-      const groupTerms = rubroGroups[rubro];
-      const matchesRubro = rubro === "Todos" || (groupTerms && groupTerms.some((word) => searchable.includes(normalize(word))));
-      const matchesCategory = category === "Todas" || product.category === category;
-      return (!terms.length || terms.every((word) => searchable.includes(word))) && matchesRubro && matchesCategory
+      const matchesRubro = rubro === "TODOS" || product.category.trim().toUpperCase() === rubro;
+      return (!terms.length || terms.every((word) => searchable.includes(word))) && matchesRubro
         && (activeBrand === "Todas" || normalize(product.brand) === normalize(activeBrand)) && (!stockOnly || availablePrice(product));
     });
     if (sort === "price-asc" || sort === "price-desc") {
       return result.sort((a, b) => comparePrices(a, b, sort === "price-desc"));
     }
     return sort === "name" ? result.sort((a, b) => a.name.localeCompare(b.name)) : result;
-  }, [activeBrand, catalog, category, query, rubro, sort, stockOnly]);
+  }, [activeBrand, catalog, query, rubro, sort, stockOnly]);
 
-  const reset = () => { setQuery(""); setRubro("Todos"); setCategory("Todas"); setBrand("Todas"); setStockOnly(false); setSort("featured"); };
+  const reset = () => { setQuery(""); setRubro("TODOS"); setBrand("Todas"); setStockOnly(false); setSort("featured"); };
 
   return <div className="shop-layout">
     <aside className="shop-filters card">
       <div className="filter-title"><h2><SlidersHorizontal size={20} /> Filtros</h2><button className="link-button" onClick={reset}>Limpiar</button></div>
       <label className="filter-field"><span>Buscar</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Producto, SKU o medida" /></label>
       <label className="filter-field"><span>Rubro</span><select value={rubro} onChange={(event) => setRubro(event.target.value)}>{rubros.map((value) => <option key={value}>{value}</option>)}</select></label>
-      <label className="filter-field"><span>Categoría</span><select value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((value) => <option key={value}>{value}</option>)}</select></label>
       <label className="filter-field"><span>Marca</span><select value={activeBrand} onChange={(event) => setBrand(event.target.value)}>{brands.map((value) => <option key={value}>{value}</option>)}</select></label>
       <label className="check-field"><input type="checkbox" checked={stockOnly} onChange={(event) => setStockOnly(event.target.checked)} /> Solo con stock</label>
     </aside>

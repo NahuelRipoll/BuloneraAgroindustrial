@@ -18,7 +18,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     <section className="section"><div className="container">
       {catalog === null ? <CatalogUnavailable /> : (
         <Suspense fallback={<div className="card empty-state">Cargando catálogo…</div>}>
-          <ShopCatalog products={catalog} initialBrand={marca ?? "Todas"} initialRubro={rubro ?? "Todos"} />
+          <ShopCatalog products={catalog} initialBrand={marca ?? "Todas"} initialRubro={rubro ? rubro.trim().toUpperCase() : "TODOS"} />
         </Suspense>
       )}
     </div></section>
