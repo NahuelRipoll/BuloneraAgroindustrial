@@ -7,7 +7,7 @@ import { useCart } from "@/components/cart-provider";
 import { formatCurrency } from "@/lib/format";
 
 const nav = [
-  ["Tienda", "/tienda"], ["Categorías", "/#catalogo"], ["Ofertas", "/#ofertas"], ["Rubros", "/#rubros"],
+  ["Tienda", "/tienda"], ["Ofertas", "/#ofertas"], ["Categorías", "/#catalogo"], ["Rubros", "/#rubros"],
   ["Nosotros", "/#nosotros"], ["Marcas", "/#marcas"], ["Asesoramiento", "/asesoramiento"],
   ["Contacto", "/#contacto"],
 ];
