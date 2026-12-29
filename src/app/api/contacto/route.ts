@@ -2,6 +2,22 @@ import { NextResponse } from "next/server";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const RATE_WINDOW_MS = 10 * 60 * 1000; // 10 minutos
+const RATE_LIMIT = 3;
+const ipHits = new Map<string, { count: number; reset: number }>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = ipHits.get(ip);
+  if (!entry || now > entry.reset) {
+    ipHits.set(ip, { count: 1, reset: now + RATE_WINDOW_MS });
+    return false;
+  }
+  if (entry.count >= RATE_LIMIT) return true;
+  entry.count++;
+  return false;
+}
+
 function clean(value: unknown, maxLength: number) {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
@@ -13,6 +29,11 @@ function escapeHtml(value: string) {
 }
 
 export async function POST(request: Request) {
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+  if (isRateLimited(ip)) {
+    return NextResponse.json({ error: "Demasiados intentos. Esperá unos minutos antes de volver a enviar." }, { status: 429 });
+  }
+
   let payload: Record<string, unknown>;
   try {
     payload = await request.json();

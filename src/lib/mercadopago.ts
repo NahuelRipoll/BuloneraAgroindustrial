@@ -68,6 +68,7 @@ export async function closePreference(token:string, id:string, order:string) {
 export function validSignature(id: string, requestId: string, signature: string, secret: string) {
   const parts = Object.fromEntries(signature.split(",").map((part) => part.trim().split("=")));
   if (!parts.ts || !/^\d+$/.test(parts.ts) || !/^[a-f0-9]{64}$/i.test(parts.v1 ?? "") || !requestId) return false;
+  if (Math.abs(Date.now() / 1000 - parseInt(parts.ts)) > 300) return false; // rechaza firmas de más de 5 minutos
   const expected = createHmac("sha256", secret).update(`id:${id.toLowerCase()};request-id:${requestId};ts:${parts.ts};`).digest();
   return timingSafeEqual(expected, Buffer.from(parts.v1, "hex"));
 }
