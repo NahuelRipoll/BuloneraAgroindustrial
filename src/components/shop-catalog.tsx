@@ -39,7 +39,7 @@ export function ShopCatalog({ products, initialBrand = "Todas", initialRubro = "
     const unique = new Map<string, string>();
     for (const product of catalog) {
       const key = normalize(product.brand);
-      if (key && !unique.has(key)) unique.set(key, product.brand.trim());
+      if (key && !unique.has(key)) unique.set(key, product.brand.trim().toUpperCase());
     }
     return unique;
   }, [catalog]);
