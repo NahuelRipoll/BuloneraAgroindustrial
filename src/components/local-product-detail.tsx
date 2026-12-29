@@ -36,11 +36,5 @@ export function LocalProductDetail({ id }: { id: string }) {
         <p style={{ whiteSpace: "pre-wrap" }}>{product.description}</p>
       </section>
     )}
-    {Object.keys(product.specs).length ? (
-      <section className="section">
-        <div className="section-head"><div><span className="eyebrow">Ficha técnica</span><h2>Especificaciones</h2></div></div>
-        <table className="table"><tbody>{Object.entries(product.specs).map(([key, value]) => <tr key={key}><th>{key}</th><td>{value}</td></tr>)}</tbody></table>
-      </section>
-    ) : null}
   </>;
 }
