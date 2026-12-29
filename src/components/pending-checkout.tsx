@@ -25,7 +25,7 @@ export function sameCart(a:Pending["lines"],b:Pending["lines"]) {
 }
 
 export function PendingCheckout({reservation,onChange}:{reservation:Pending;onChange:(state:string)=>void}) {
-  const [now,setNow] = useState(Date.now);
+  const [now,setNow] = useState(Date.now());
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const {order,token,total,mode,expires} = reservation;
