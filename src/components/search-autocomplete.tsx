@@ -15,25 +15,31 @@ export function SearchAutocomplete() {
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
 
-  // Fetch con debounce de 300ms
+  // Fetch con debounce de 300ms + cancellation flag para evitar race conditions
   useEffect(() => {
     if (query.trim().length < 2) {
       setSuggestions([]);
       setOpen(false);
       return;
     }
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/sugerencias?q=${encodeURIComponent(query.trim())}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data: Suggestion[] = await res.json();
-        setSuggestions(data);
-        setOpen(true);
+        if (!cancelled) {
+          setSuggestions(data);
+          setOpen(data.length > 0);
+        }
       } catch {
-        setSuggestions([]);
-        setOpen(false);
+        if (!cancelled) {
+          setSuggestions([]);
+          setOpen(false);
+        }
       }
     }, 300);
-    return () => clearTimeout(timer);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [query]);
 
   // Cerrar al hacer clic afuera
@@ -52,7 +58,7 @@ export function SearchAutocomplete() {
     if (!open || suggestions.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(i + 1, suggestions.length - 1));
+      setActiveIndex((i) => Math.min(i + 1, suggestions.length));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((i) => Math.max(i - 1, -1));
@@ -63,12 +69,19 @@ export function SearchAutocomplete() {
   }
 
   function handleSubmit(e: React.FormEvent) {
-    if (activeIndex >= 0 && suggestions[activeIndex]) {
+    if (activeIndex >= 0 && activeIndex < suggestions.length && suggestions[activeIndex]) {
       e.preventDefault();
       router.push(`/producto/${suggestions[activeIndex].slug}`);
       setOpen(false);
+    } else if (activeIndex === suggestions.length) {
+      // "Ver todos los resultados" is active
+      e.preventDefault();
+      router.push(`/buscar?q=${encodeURIComponent(query.trim())}`);
+      setOpen(false);
     }
-    // Sin item activo: el form navega normalmente a /buscar?q=...
+    // Otherwise: form submits normally
+    setOpen(false);
+    setActiveIndex(-1);
   }
 
   function selectSuggestion(slug: string) {
@@ -84,10 +97,16 @@ export function SearchAutocomplete() {
         value={query}
         onChange={(e) => { setQuery(e.target.value); setActiveIndex(-1); }}
         onKeyDown={handleKeyDown}
+        role="combobox"
         aria-label="Buscar productos"
         aria-expanded={open}
         aria-autocomplete="list"
         aria-controls="search-suggestions"
+        aria-activedescendant={
+          activeIndex >= 0 && activeIndex < suggestions.length ? `suggestion-${activeIndex}` :
+          activeIndex === suggestions.length ? "suggestion-all" :
+          undefined
+        }
         placeholder="¿Qué estás buscando? Ej: bulón 8.8, discos, bocallaves"
         autoComplete="off"
       />
@@ -98,19 +117,27 @@ export function SearchAutocomplete() {
           ) : suggestions.map((s, i) => (
             <li
               key={s.id}
+              id={`suggestion-${i}`}
               role="option"
               aria-selected={i === activeIndex}
               className={`search-suggestion${i === activeIndex ? " active" : ""}`}
               onMouseDown={() => selectSuggestion(s.slug)}
-              onMouseEnter={() => setActiveIndex(i)}
+              onMouseMove={() => setActiveIndex(i)}
             >
               <img src={s.image} alt="" className="search-suggestion-img" />
               <span className="search-suggestion-name">{s.name}</span>
               <span className="search-suggestion-price">{formatCurrency(s.price)}</span>
             </li>
           ))}
-          <li className="search-suggestion-all">
-            <a href={`/buscar?q=${encodeURIComponent(query)}`}>Ver todos los resultados →</a>
+          <li
+            id="suggestion-all"
+            role="option"
+            aria-selected={activeIndex === suggestions.length}
+            className={`search-suggestion-all${activeIndex === suggestions.length ? " active" : ""}`}
+            onMouseDown={() => { setOpen(false); router.push(`/buscar?q=${encodeURIComponent(query.trim())}`); }}
+            onMouseMove={() => setActiveIndex(suggestions.length)}
+          >
+            <a href={`/buscar?q=${encodeURIComponent(query.trim())}`}>Ver todos los resultados →</a>
           </li>
         </ul>
       )}
