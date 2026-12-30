@@ -5,6 +5,8 @@ type Suggestion = { id: string; slug: string; name: string; image: string; price
 
 type ImageRow = { storage_path: string | null; external_url: string | null; position: number };
 
+type SuggestionRow = { id: string; slug: string; name: string; price: number | string; product_images: ImageRow[] };
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const raw = searchParams.get("q")?.trim() ?? "";
@@ -28,7 +30,7 @@ export async function GET(request: Request) {
 
     if (error || !data) return NextResponse.json([]);
 
-    const suggestions: Suggestion[] = data.map((row) => {
+    const suggestions: Suggestion[] = (data as unknown as SuggestionRow[]).map((row) => {
       const images: ImageRow[] = [...(row.product_images as ImageRow[] || [])].sort((a, b) => a.position - b.position);
       const first = images[0];
       const image = first?.external_url
