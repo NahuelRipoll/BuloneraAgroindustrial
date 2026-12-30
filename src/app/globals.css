@@ -1922,4 +1922,5 @@ p {
 }
 
 .search-suggestion-all:hover { color: var(--text); }
+.search-suggestion-all.active { color: var(--text); background: color-mix(in srgb, var(--brand) 10%, transparent); }
 .search-suggestion-all a { color: inherit; }

@@ -30,7 +30,7 @@ export function SearchAutocomplete() {
         const data: Suggestion[] = await res.json();
         if (!cancelled) {
           setSuggestions(data);
-          setOpen(data.length > 0);
+          setOpen(true);
         }
       } catch {
         if (!cancelled) {
@@ -122,9 +122,9 @@ export function SearchAutocomplete() {
               aria-selected={i === activeIndex}
               className={`search-suggestion${i === activeIndex ? " active" : ""}`}
               onMouseDown={() => selectSuggestion(s.slug)}
-              onMouseMove={() => setActiveIndex(i)}
+              onMouseEnter={() => setActiveIndex(i)}
             >
-              <img src={s.image} alt="" className="search-suggestion-img" />
+              <img src={s.image} alt="" width={36} height={36} className="search-suggestion-img" />
               <span className="search-suggestion-name">{s.name}</span>
               <span className="search-suggestion-price">{formatCurrency(s.price)}</span>
             </li>
@@ -135,9 +135,9 @@ export function SearchAutocomplete() {
             aria-selected={activeIndex === suggestions.length}
             className={`search-suggestion-all${activeIndex === suggestions.length ? " active" : ""}`}
             onMouseDown={() => { setOpen(false); router.push(`/buscar?q=${encodeURIComponent(query.trim())}`); }}
-            onMouseMove={() => setActiveIndex(suggestions.length)}
+            onMouseEnter={() => setActiveIndex(suggestions.length)}
           >
-            <a href={`/buscar?q=${encodeURIComponent(query.trim())}`}>Ver todos los resultados →</a>
+            <span>Ver todos los resultados →</span>
           </li>
         </ul>
       )}

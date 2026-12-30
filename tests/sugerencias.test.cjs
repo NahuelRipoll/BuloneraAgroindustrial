@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { stripTypeScriptTypes } = require('node:module');
 const vm = require('node:vm');
+const path = require('node:path');
 
 function routeGet(api) {
   const context = {
@@ -11,7 +12,7 @@ function routeGet(api) {
     console,
     require: (name) => name === 'next/server' ? { NextResponse: Response } : api,
   };
-  const source = stripTypeScriptTypes(readFileSync('src/app/api/sugerencias/route.ts', 'utf8'))
+  const source = stripTypeScriptTypes(readFileSync(path.join(__dirname, '../src/app/api/sugerencias/route.ts'), 'utf8'))
     .replace(/import \{([^}]+)\} from "([^"]+)";/g, 'const {$1} = require("$2");')
     .replace(/export /g, '');
   vm.runInNewContext(source + '\nexports.GET = GET;', context);
@@ -97,6 +98,6 @@ test('sanitiza caracteres especiales del query', async () => {
   const data = await (await get(new Request(`${origin}/api/sugerencias?q=bu%25l%C3%B3n`))).json();
   // The or() filter should not contain a literal %
   assert.ok(calledWith.length > 0, 'or() was called');
-  assert.ok(!calledWith[0].includes('%%'), 'filter should not contain double % from raw input');
+  assert.ok(calledWith[0].includes('bu l'), 'el porcentaje del input debe haber sido reemplazado por espacio en el filtro');
   assert.equal(data.length, 1);
 });
