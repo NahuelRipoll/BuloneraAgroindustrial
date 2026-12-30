@@ -5,41 +5,44 @@ import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 
-type Suggestion = { id: string; slug: string; name: string; image: string; price: number };
+type CatalogItem = { id: string; slug: string; name: string; sku: string; brand: string; image: string; price: number };
+
+function normalize(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
 
 export function SearchAutocomplete() {
   const [query, setQuery] = useState("");
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [suggestions, setSuggestions] = useState<CatalogItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [open, setOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const catalogRef = useRef<CatalogItem[]>([]);
   const router = useRouter();
 
-  // Fetch con debounce de 300ms + cancellation flag para evitar race conditions
+  // Cargar catálogo una sola vez al montar
   useEffect(() => {
-    if (query.trim().length < 2) {
+    fetch("/api/catalogo")
+      .then((res) => res.json())
+      .then((data: CatalogItem[]) => { catalogRef.current = data; })
+      .catch(() => {});
+  }, []);
+
+  // Filtrar localmente en cada keystroke — sin debounce
+  useEffect(() => {
+    const term = normalize(query.trim());
+    if (term.length < 2) {
       setSuggestions([]);
       setOpen(false);
       return;
     }
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/sugerencias?q=${encodeURIComponent(query.trim())}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data: Suggestion[] = await res.json();
-        if (!cancelled) {
-          setSuggestions(data);
-          setOpen(true);
-        }
-      } catch {
-        if (!cancelled) {
-          setSuggestions([]);
-          setOpen(false);
-        }
-      }
-    }, 300);
-    return () => { cancelled = true; clearTimeout(timer); };
+    const words = term.split(/\s+/).filter(Boolean);
+    const matches = catalogRef.current.filter((item) => {
+      const searchable = normalize(`${item.name} ${item.sku} ${item.brand}`);
+      return words.every((word) => searchable.includes(word));
+    }).slice(0, 5);
+    setSuggestions(matches);
+    setOpen(true);
   }, [query]);
 
   // Cerrar al hacer clic afuera
@@ -74,12 +77,10 @@ export function SearchAutocomplete() {
       router.push(`/producto/${suggestions[activeIndex].slug}`);
       setOpen(false);
     } else if (activeIndex === suggestions.length) {
-      // "Ver todos los resultados" is active
       e.preventDefault();
       router.push(`/buscar?q=${encodeURIComponent(query.trim())}`);
       setOpen(false);
     }
-    // Otherwise: form submits normally
     setOpen(false);
     setActiveIndex(-1);
   }
