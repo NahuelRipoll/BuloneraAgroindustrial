@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Menu, Search, ShoppingBag, User, X } from "lucide-react";
+import { Menu, ShoppingBag, User, X } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
 import { formatCurrency } from "@/lib/format";
+import { SearchAutocomplete } from "@/components/search-autocomplete";
 
 const nav = [
   ["Tienda", "/tienda"], ["Ofertas", "/#ofertas"], ["Categorías", "/#catalogo"], ["Rubros", "/#rubros"],
@@ -22,10 +23,7 @@ export function Header() {
         <div className="container header-main">
           <button className="mobile-button" aria-label="Abrir menú" onClick={() => setMenuOpen(true)}><Menu /></button>
           <Link href="/" className="logo-link"><img src="/imagenes/logo-principal.png" alt="Bulonera Agroindustrial" className="logo" /></Link>
-          <form className="search" action="/buscar">
-            <input name="q" aria-label="Buscar productos" placeholder="¿Qué estás buscando? Ej: bulón 8.8, discos, bocallaves" />
-            <button type="submit" aria-label="Buscar"><Search size={20} /></button>
-          </form>
+          <SearchAutocomplete />
           <div className="header-actions">
             <Link href="/admin" className="account-link" aria-label="Iniciar sesión como administrador"><User size={24} color="#a3a3a3" /><span>Acceso admin</span></Link>
             <button className="cart-button" aria-label={`Carrito (${itemCount}) · ${formatCurrency(subtotal)}`} onClick={openCart}>
