@@ -19,6 +19,9 @@ env.local
 coverage/
 .nyc_output/
 
+# Worktrees
+.worktrees/
+
 # Local files
 .DS_Store
 Thumbs.db
