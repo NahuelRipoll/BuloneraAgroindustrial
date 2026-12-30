@@ -101,6 +101,7 @@ button {
   width: 100%;
   min-width: 220px;
   justify-self: center;
+  position: relative;
 }
 
 .header-actions {
@@ -1846,7 +1847,6 @@ p {
 }
 
 /* Search autocomplete */
-.search { position: relative; }
 
 .search-suggestions {
   position: absolute;
@@ -1857,7 +1857,7 @@ p {
   border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: 0 8px 24px rgba(0,0,0,.5);
-  z-index: 100;
+  z-index: 40; /* above header (30), below mobile menu and cart overlay (50+) */
   list-style: none;
   margin: 0;
   padding: 4px 0;
@@ -1874,11 +1874,9 @@ p {
   transition: background .1s;
 }
 
-.search-suggestion:last-of-type { border-bottom: none; }
-
 .search-suggestion:hover,
 .search-suggestion.active {
-  background: rgba(241,90,36,.1);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 
 .search-suggestion-img {
