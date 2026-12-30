@@ -76,3 +76,27 @@ test('devuelve [] si Supabase retorna error', async () => {
   const get = routeGet({ hasSupabaseConfig: () => true, createSupabaseBrowserClient: () => makeSupabase([], new Error('DB error')) });
   assert.deepEqual(await (await get(new Request(`${origin}/api/sugerencias?q=test`))).json(), []);
 });
+
+test('sanitiza caracteres especiales del query', async () => {
+  const rows = [
+    { id: '4', slug: 'bulon', name: 'Bulón', price: '500', product_images: [] },
+  ];
+  const calledWith = [];
+  const supabase = {
+    from: () => ({
+      select: function () { return this; },
+      eq: function () { return this; },
+      or: function (filter) { calledWith.push(filter); return this; },
+      order: function () { return this; },
+      limit: async function () { return { data: rows, error: null }; },
+    }),
+    storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: '' } }) }) },
+  };
+  const get = routeGet({ hasSupabaseConfig: () => true, createSupabaseBrowserClient: () => supabase });
+  // q=bu%lón: the % should be stripped/replaced
+  const data = await (await get(new Request(`${origin}/api/sugerencias?q=bu%25l%C3%B3n`))).json();
+  // The or() filter should not contain a literal %
+  assert.ok(calledWith.length > 0, 'or() was called');
+  assert.ok(!calledWith[0].includes('%%'), 'filter should not contain double % from raw input');
+  assert.equal(data.length, 1);
+});

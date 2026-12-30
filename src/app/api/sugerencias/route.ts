@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const raw = searchParams.get("q")?.trim() ?? "";
   // Mínimo 2 caracteres para buscar
   if (raw.length < 2) return NextResponse.json([]);
-  // Eliminar caracteres que rompen el filtro PostgREST ilike
+  // Strips ilike wildcards (%, _), backslash, and PostgREST or() structural chars (, ( ))
   const q = raw.replace(/[%_\\,()]/g, " ").trim();
   if (q.length < 2) return NextResponse.json([]);
 
@@ -37,7 +37,9 @@ export async function GET(request: Request) {
       return { id: row.id as string, slug: row.slug as string, name: row.name as string, image, price: Number(row.price) };
     });
 
-    return NextResponse.json(suggestions);
+    return NextResponse.json(suggestions, {
+      headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" },
+    });
   } catch {
     return NextResponse.json([]);
   }
